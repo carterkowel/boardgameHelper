@@ -1,10 +1,8 @@
 # Cribbage: the rules this helper uses
 
-This is my understanding of the rules. The helper's scoring code follows it exactly.
-If anything differs from how you play, tell me and I'll update this doc and the code.
-**Questions I need you to answer are at the bottom.**
+The helper's code follows these rules exactly. **Confirmed on 2026-12-05.** Your decisions are listed at the bottom.
 
-Scope for now: **2 players, standard game to 121.**
+Scope: **2 players, always to 121, standard rules (no house rules).** The code is being built so 3 and 4 players can be added later (section 8).
 
 ---
 
@@ -94,13 +92,29 @@ Counting details:
 
 - First to 121 wins, and the game stops the moment that happens.
 - **Skunk**: the loser finishes below 91 (31 or more points behind). This counts as winning 2 games.
+- **Double skunk**: the loser finishes below 61 (61 or more points behind). This counts as winning 4 games.
+
+## 7. Muggins (optional, off by default)
+
+- When muggins is on, if a player counts their hand or crib and misses points, the opponent can call "muggins" and take the missed points.
+- In the app, this will be a setting. With it on, you enter what you claimed and the app shows what was missed.
+
+## 8. Later: 3 and 4 players
+
+Not built yet, but the code is being shaped so these can be added.
+
+- **3 players**: each player gets 5 cards, and 1 card from the deck goes straight into the crib. Each player throws 1 card, so the crib still has 4 cards. Play goes clockwise from the dealer's left. When a player says "Go", the others keep playing in turn. The go point goes to whoever played last.
+- **4 players**: partners sit across from each other and share a score. Each player gets 5 cards and throws 1 to the crib.
+- Hands are counted clockwise starting at the dealer's left, then the dealer's hand, then the crib. All scoring rules are the same as 2-player.
 
 ---
 
-## Questions for you
+## Decisions (2026-12-05)
 
-1. **Players**: Is 2-player enough, or do you also want 3-player and 4-player? (In those, everyone gets 5 cards and throws 1 to the crib.)
-2. **Muggins**: Do you play that your opponent can claim any points you forget to count? (If yes, the app could show "points you missed".)
-3. **Skunks**: Do you count skunks? Do you count a "double skunk" (loser below 61)?
-4. **Game length**: Do you always play to 121, or sometimes a short game to 61?
-5. **House rules**: Do you play any rule not listed above? For example, letting a 4-card flush count in the crib.
+| Question     | Decision |
+|--------------|----------|
+| Players      | Build for 2 now. Keep 3 and 4 in mind for later. |
+| Muggins      | An optional setting, off by default. |
+| Skunks       | Counted: a skunk is 2 games, a double skunk is 4 games. |
+| Game length  | Always to 121. |
+| House rules  | None. |

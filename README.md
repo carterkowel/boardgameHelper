@@ -2,12 +2,12 @@
 
 A personal phone and browser helper for **Cribbage** and **Rummikub**. It counts scores, checks which moves are legal, and will eventually suggest strategy.
 
-## Rules: please confirm first
+## Rules
 
-All the game logic is built on these write-ups. Each one ends with a few questions.
+All the game logic is built on these write-ups.
 
-- [Cribbage rules](docs/cribbage-rules.md)
-- [Rummikub rules](docs/rummikub-rules.md)
+- [Cribbage rules](docs/cribbage-rules.md): confirmed
+- [Rummikub rules](docs/rummikub-rules.md): draft with open questions (on hold while we focus on cribbage)
 
 ## Running it
 
