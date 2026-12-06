@@ -1,6 +1,12 @@
 // Card scanning through the real Anthropic SDK, with the network faked: no API key or credit needed.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ScanError, scanCards } from './scan.ts';
+
+// Load the SDK once up front. It's large, and loading it inside the first test could use up that test's
+// 5-second limit when the CPU-heavy game test runs alongside (this made the suite fail once).
+beforeAll(async () => {
+  await Promise.all([import('@anthropic-ai/sdk'), import('@anthropic-ai/sdk/helpers/beta/json-schema')]);
+}, 60_000);
 
 function reply(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
