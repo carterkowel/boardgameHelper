@@ -1,7 +1,7 @@
 // Offline support. Pages come from the network when it's there (so new versions arrive straight away)
 // and from the cache when it isn't. Built assets have content hashes in their names and never change,
-// so they're served from the cache once fetched. Requests to other sites (like the card-scanning API)
-// are never touched.
+// so they're served from the cache once fetched (this includes the card reader's model and runtime, so
+// scanning works offline once it has been used). Requests to other sites are never touched.
 //
 // GitHub Pages serves all of an account's sites from one origin (<owner>.github.io), and they share
 // cache storage, so this worker only ever reads, writes and deletes caches with its own prefix.

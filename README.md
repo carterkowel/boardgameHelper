@@ -22,7 +22,7 @@ Rummikub is on hold. Its rules draft is in [docs/rummikub-rules.md](docs/rummiku
 - **What to throw:** all 15 ways to throw two cards, ranked, with the reasons. Near the end of a game it ranks them by chance of winning instead.
 - **Pegging helper:** keeps the count and the points, and suggests your best card each turn.
 - **Score tracker:** a board on your phone, with skunk lines, each player's chance of winning, and match totals.
-- **Camera scanning** (optional): photograph your cards instead of tapping them in. See below.
+- **Camera scanning:** point your phone's camera at your cards instead of tapping them in. See below.
 
 **Trainer**
 Four drills with instant feedback and streaks:
@@ -45,12 +45,16 @@ The engine is written with 3 and 4 players in mind, but the screens are 2-player
 
 ## Camera scanning
 
-Scanning sends the photo to Claude (Anthropic's AI model), which reads the cards.
+Tap **Scan** on the count, throw or pegging screens and hold your cards up to the camera, fanned so each corner shows. Each card is ticked off once it has been read in several frames in a row. When the hand is complete (or you tap **Done**) you check the cards, pick the starter, and they're filled in. You can also use a photo instead.
 
-1. Create an API key at https://console.anthropic.com/settings/keys. A small monthly spend limit is a good idea.
-2. In the app, open **Settings → Camera scanning** and paste the key.
+It's free and works offline: the cards are read on the phone itself, and no picture leaves it.
 
-The key is stored only in your browser on that device, and the app sends it only to Anthropic. Your other GitHub Pages sites share this site's address (`<owner>.github.io`), so their pages could read it too: use a key with a small spend limit. Each photo costs roughly 3¢ with the default model (Claude Opus 5.5). Sonnet 5.5 (about 1.5¢) and Haiku 5.5 (about 0.1¢) are cheaper options in Settings. Always check the cards it fills in before relying on them.
+- **Model:** a YOLO11s detector that finds the printed rank-and-suit corner of each card. It is [lgd-cards-gen3](https://huggingface.co/sroot/lgd-cards-gen3), stored with int8 weights to cut the download from 38 MB to 10 MB ([scripts/quantize-card-model.py](scripts/quantize-card-model.py)).
+- **Licence:** the model is AGPL-3.0. Where it comes from, and the change made to it, are in [src/cribbage/vision/model/NOTICE.md](src/cribbage/vision/model/NOTICE.md).
+- **Runtime:** [ONNX Runtime Web](https://onnxruntime.ai/), in a background thread. It uses the phone's graphics chip (WebGPU) when it can, and otherwise the processor (WebAssembly) at a smaller picture size.
+- **First use:** a one-time download of about 25 MB (processor) or 39 MB (graphics chip). The offline cache keeps it after that.
+- **Accuracy:** it reads standard cards well. It struggles with unusual designs, and with corners that are tiny, blurred or covered. Always check the cards before using them.
+- **Camera access:** browsers only allow the camera on https pages (like the live site) or on localhost. `npm run dev:phone` serves over plain http, so on your phone use **Use a photo** there instead.
 
 ## Running it
 
@@ -91,7 +95,7 @@ src/cribbage/ai/          discard and pegging analysis, endgame, win probability
 src/cribbage/assist/      the pegging helper and score tracker for real games
 src/cribbage/play/        games against the computer (saved as a list of moves)
 src/cribbage/trainer/     trainer challenges and grading
-src/cribbage/vision/      camera scanning
+src/cribbage/vision/      camera scanning: the card model, its background thread and the tracker
 src/cribbage/ui/          pages and components (boards, cards, charts)
 src/cribbage/data/        generated tables (don't edit by hand)
 ```

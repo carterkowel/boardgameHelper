@@ -1,13 +1,11 @@
 import { useState } from 'preact/hooks';
 import { DEFAULT_SETTINGS, useSettings } from '../../../app/settings.ts';
 import { removeKey } from '../../../app/storage.ts';
-import { SCAN_MODELS } from '../../vision/scan.ts';
 import { Check } from '../components/controls.tsx';
 import { LevelPicker, ThemePicker } from '../components/pickers.tsx';
 
 export function SettingsPage() {
   const [settings, update] = useSettings();
-  const [showKey, setShowKey] = useState(false);
   const [message, setMessage] = useState('');
 
   const reset = (what: string, keys: string[]) => {
@@ -49,43 +47,6 @@ export function SettingsPage() {
       </section>
 
       <section class="panel stack tight">
-        <h2>Camera scanning</h2>
-        <p class="small">
-          Scanning sends your photo to Claude, Anthropic’s AI model, which reads the cards. It needs your own Anthropic API key.
-          Create one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>,
-          ideally with a small monthly spend limit.
-        </p>
-        <label class="field">
-          <span>Anthropic API key</span>
-          <div class="row nowrap">
-            {showKey ? (
-              <input class="input grow" type="text" value={settings.apiKey} autoComplete="off" spellcheck={false}
-                placeholder="sk-ant-…" onInput={(e) => update({ apiKey: e.currentTarget.value.trim() })} />
-            ) : (
-              <input class="input grow" type="password" value={settings.apiKey} autoComplete="off" spellcheck={false}
-                placeholder="sk-ant-…" onInput={(e) => update({ apiKey: e.currentTarget.value.trim() })} />
-            )}
-            <button type="button" class="btn small" onClick={() => setShowKey(!showKey)}>{showKey ? 'Hide' : 'Show'}</button>
-          </div>
-        </label>
-        <label class="field">
-          <span>Model</span>
-          <select class="select" value={settings.visionModel} onChange={(e) => update({ visionModel: e.currentTarget.value })}>
-            {SCAN_MODELS.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.cost}</option>)}
-          </select>
-        </label>
-        <p class="tiny muted">
-          The key is saved only in this browser on this device, and this app sends it only to Anthropic. Anyone who can use
-          this browser could read it, so don’t set it on a shared device. Other websites at this same address (such as other
-          GitHub Pages sites on the same account) could read it too. A key with a small spend limit keeps any risk small.
-          Remove it here at any time.
-        </p>
-        {settings.apiKey ? (
-          <button type="button" class="btn small danger" onClick={() => update({ apiKey: '' })}>Remove key</button>
-        ) : null}
-      </section>
-
-      <section class="panel stack tight">
         <h2>Saved data</h2>
         <p class="small muted">Everything is stored in this browser only.</p>
         <div class="row">
@@ -94,7 +55,7 @@ export function SettingsPage() {
           <button type="button" class="btn small" onClick={() => reset('trainer statistics', ['trainer:stats'])}>Reset trainer</button>
           <button type="button" class="btn small" onClick={() => reset('the score tracker', ['tracker'])}>Reset tracker</button>
           <button type="button" class="btn small danger" onClick={() => {
-            if (!window.confirm('Reset all settings to their defaults? (Your API key will be removed.)')) return;
+            if (!window.confirm('Reset all settings to their defaults?')) return;
             update(DEFAULT_SETTINGS);
             setMessage('Settings reset.');
           }}>Reset settings</button>

@@ -12,7 +12,7 @@ import { createRng } from '../../core/rng.ts';
 import { CardEntryPanel, CardPicker, useCardEntry } from '../components/CardEntry.tsx';
 import { Segmented, digitsOf, percent, signed } from '../components/controls.tsx';
 import { CardText, PlayingCard } from '../components/PlayingCard.tsx';
-import { fitScan, ScanButton } from '../components/ScanButton.tsx';
+import { ScanButton } from '../components/ScanButton.tsx';
 
 type Action = { readonly t: 'me' | 'opp'; readonly id: number } | { readonly t: 'go' };
 
@@ -86,7 +86,7 @@ function PegSetup({ onStart }: { onStart: (s: Saved) => void }) {
         options={[{ value: 'them', label: 'They dealt (I lead)' }, { value: 'me', label: 'I dealt (they lead)' }]} />
       <section class="panel">
         <CardEntryPanel entry={entry} labels={LABELS} dividers={[4]} breaks={[5]} starterSlots={[4]}
-          actions={<ScanButton expected="4 cards plus a starter (the cut card)" onCards={(cards) => entry.setAll(fitScan(cards, 5, 4))} />} />
+          actions={<ScanButton slotCount={5} starterSlot={4} onCards={entry.setAll} />} />
       </section>
       <section class="panel stack tight">
         <h3>Scores (optional)</h3>

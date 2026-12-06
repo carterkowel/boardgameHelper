@@ -14,9 +14,6 @@ export interface Settings {
   readonly playerName: string;
   /** Offer hints during games against the computer. */
   readonly hints: boolean;
-  /** Anthropic API key for scanning cards with the camera. Stays on this device. */
-  readonly apiKey: string;
-  readonly visionModel: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,12 +23,23 @@ export const DEFAULT_SETTINGS: Settings = {
   boardTheme: 'classic',
   playerName: 'You',
   hints: true,
-  apiKey: '',
-  visionModel: 'claude-opus-5-5',
 };
 
 const KEY = 'settings';
-let current: Settings = { ...DEFAULT_SETTINGS, ...loadJson<Partial<Settings>>(KEY, {}) };
+
+/** Settings saved by earlier versions that no longer exist. The API key for the old paid scanner is wiped from storage. */
+const RETIRED = ['apiKey', 'visionModel'];
+
+function load(): Settings {
+  const saved = loadJson<Record<string, unknown>>(KEY, {});
+  if (RETIRED.some((key) => key in saved)) {
+    for (const key of RETIRED) delete saved[key];
+    saveJson(KEY, saved);
+  }
+  return { ...DEFAULT_SETTINGS, ...(saved as Partial<Settings>) };
+}
+
+let current: Settings = load();
 const listeners = new Set<(s: Settings) => void>();
 
 export function getSettings(): Settings {

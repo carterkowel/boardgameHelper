@@ -11,7 +11,7 @@ import { CardEntryPanel, useCardEntry } from '../components/CardEntry.tsx';
 import { DistributionChart } from '../components/charts.tsx';
 import { Check, Segmented, digitsOf, percent, signed } from '../components/controls.tsx';
 import { CardsText } from '../components/PlayingCard.tsx';
-import { fitScan, ScanButton } from '../components/ScanButton.tsx';
+import { ScanButton } from '../components/ScanButton.tsx';
 
 type Crib = 'mine' | 'theirs';
 const LABELS = ['', '', '', '', '', ''];
@@ -60,7 +60,7 @@ export function DiscardPage() {
         options={[{ value: 'mine', label: 'My crib (I dealt)' }, { value: 'theirs', label: 'Their crib' }]} />
       <section class="panel">
         <CardEntryPanel entry={entry} labels={LABELS}
-          actions={<ScanButton expected="6 cards (a cribbage hand before discarding)" onCards={(cards) => entry.setAll(fitScan(cards, 6, null))} />} />
+          actions={<ScanButton slotCount={6} starterSlot={null} onCards={entry.setAll} />} />
       </section>
 
       <section class="panel stack tight">

@@ -7,7 +7,7 @@ import { JACK } from '../../core/cards.ts';
 import { scoreShow } from '../../core/scoring.ts';
 import { CardEntryPanel, useCardEntry } from '../components/CardEntry.tsx';
 import { Check, Segmented, digitsOf } from '../components/controls.tsx';
-import { fitScan, ScanButton } from '../components/ScanButton.tsx';
+import { ScanButton } from '../components/ScanButton.tsx';
 import { ShowBreakdown } from '../components/ShowBreakdown.tsx';
 
 type Mode = 'hand' | 'crib';
@@ -54,7 +54,7 @@ export function CountPage() {
         options={[{ value: 'hand', label: 'A hand' }, { value: 'crib', label: 'The crib' }]} />
       <section class="panel">
         <CardEntryPanel entry={entry} labels={LABELS} dividers={[4]} starterSlots={[4]}
-          actions={<ScanButton expected="4 cards plus a starter (the cut card)" onCards={(cards) => entry.setAll(fitScan(cards, 5, 4))} />} />
+          actions={<ScanButton slotCount={5} starterSlot={4} onCards={entry.setAll} />} />
       </section>
 
       <Check checked={selfCount} onChange={setSelfCount} label="Let me count it first"

@@ -1207,6 +1207,72 @@ button.pcard {
   margin: 0;
 }
 
+/* ---------- card scanner ---------- */
+.scan-view {
+  position: relative;
+  width: min(100%, 50dvh);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+}
+.scan-view[hidden] {
+  display: none;
+}
+.scan-video,
+.scan-boxes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scan-video {
+  object-fit: cover;
+}
+.scan-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.85rem;
+}
+.scan-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.scan-found-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.scan-remove {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
 /* ---------- tracker ---------- */
 .tracker-players {
   display: grid;
