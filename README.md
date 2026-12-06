@@ -1,6 +1,6 @@
 # Cribbage Helper
 
-A cribbage site for your phone: play the computer, practise the tricky decisions, or get help with a real game at the table.
+A cribbage site for your phone: play the computer, practice the tricky decisions, or get help with a real game at the table.
 
 **Live site:** https://carterkowel.github.io/boardgameHelper/ (open it on your phone and use "Add to Home Screen" to install it).
 

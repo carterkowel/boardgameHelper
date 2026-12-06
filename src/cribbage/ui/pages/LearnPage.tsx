@@ -305,7 +305,7 @@ function ThumbSection({ stats }: { stats: SimulationStats | null }) {
         <li><strong>Near the end:</strong> play to win, not for points. Use the win chances below to see whether to play safe or take risks.</li>
         {ss ? <li><strong>Skunks:</strong> between equal players about {percent(ss.skunkRate)} of games end in a skunk; double skunks are very rare.</li> : null}
       </ol>
-      <p class="small">Want to practise these? Try the <a href={href('/train')}>trainer</a>.</p>
+      <p class="small">Want to practice these? Try the <a href={href('/train')}>trainer</a>.</p>
     </Section>
   );
 }

@@ -58,7 +58,7 @@ export function CountPage() {
       </section>
 
       <Check checked={selfCount} onChange={setSelfCount} label="Let me count it first"
-        hint={settings.muggins ? 'Muggins is on: points you miss would go to your opponent.' : 'Practise counting, or check a count at the table.'} />
+        hint={settings.muggins ? 'Muggins is on: points you miss would go to your opponent.' : 'Practice counting, or check a count at the table.'} />
 
       {before ? (
         <section class="panel stack tight">

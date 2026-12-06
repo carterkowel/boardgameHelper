@@ -20,7 +20,7 @@ export function HomePage() {
     <div class="stack">
       <section class="stack tight">
         <h1>Cribbage, in your pocket</h1>
-        <p class="muted">Play the computer, practise the tricky decisions, or get help with a real game at the table.</p>
+        <p class="muted">Play the computer, practice the tricky decisions, or get help with a real game at the table.</p>
       </section>
       <Board theme={settings.boardTheme} scores={game ? [game.state.scores[HUMAN], game.state.scores[COMPUTER]] : [87, 104]}
         backPegs={game ? [game.state.backPegs[HUMAN], game.state.backPegs[COMPUTER]] : [79, 96]}
