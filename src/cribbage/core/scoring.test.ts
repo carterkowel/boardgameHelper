@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fullDeck, parseCard, parseCards } from './cards';
-import { type ScoreKind, scoreShow } from './scoring';
+import { fullDeck, parseCard, parseCards } from './cards.ts';
+import { type ScoreKind, scoreShow } from './scoring.ts';
 
 function score(hand: string, starter: string, isCrib = false) {
   return scoreShow(parseCards(hand), parseCard(starter), { isCrib });

@@ -2,9 +2,9 @@
 // distribution with the published cribbage hand-score table. Slow, so it only runs
 // with `npm run test:exhaustive`.
 import { expect, it } from 'vitest';
-import { combinations } from '../shared/combinations';
-import { fullDeck, sameCard } from './cards';
-import { scoreShow } from './scoring';
+import { combinations } from '../../shared/combinations.ts';
+import { fullDeck, sameCard } from './cards.ts';
+import { scoreShow } from './scoring.ts';
 
 const PUBLISHED_COUNTS: Record<number, number> = {
   0: 1_009_008, 1: 99_792, 2: 2_813_796, 3: 505_008, 4: 2_855_676, 5: 697_508,

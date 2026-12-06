@@ -6,16 +6,23 @@
   "scripts": {
     "dev": "vite",
     "dev:phone": "vite --host",
-    "build": "tsc && vite build",
+    "build": "tsc && tsc -p scripts && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:exhaustive": "vitest run --mode exhaustive src/cribbage/scoring.exhaustive.test.ts"
+    "test:exhaustive": "vitest run --mode exhaustive src/cribbage/core/scoring.exhaustive.test.ts",
+    "build:tables": "node scripts/build-tables.ts && node scripts/build-distributions.ts",
+    "build:stats": "node scripts/simulate-stats.ts"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "preact": "^11.3.0"
   }
 }

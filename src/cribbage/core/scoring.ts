@@ -1,6 +1,8 @@
-// Counting a hand or crib in the show. Rules: docs/cribbage-rules.md, section 5.
-import { combinations } from '../shared/combinations';
-import { type Card, JACK, cardLabel, cardValue, sameCard } from './cards';
+// Counting a hand or crib in the show, with every scoring combination listed.
+// Rules: docs/cribbage-rules.md, section 5. This is the reference implementation;
+// fastScore.ts is a table-driven version for the AI that is tested against it.
+import { combinations } from '../../shared/combinations.ts';
+import { type Card, JACK, assertNoDuplicates } from './cards.ts';
 
 export type ScoreKind = 'fifteen' | 'pair' | 'run' | 'flush' | 'nobs';
 
@@ -21,6 +23,8 @@ export interface ShowOptions {
   /** The crib only scores a flush when all 5 cards (including the starter) match. */
   readonly isCrib?: boolean;
 }
+
+export const SCORE_KINDS: readonly ScoreKind[] = ['fifteen', 'pair', 'run', 'flush', 'nobs'];
 
 /** Score 4 hand (or crib) cards plus the starter. */
 export function scoreShow(hand: readonly Card[], starter: Card, { isCrib = false }: ShowOptions = {}): ShowScore {
@@ -45,6 +49,11 @@ export function scoreShow(hand: readonly Card[], starter: Card, { isCrib = false
   return { total, items, subtotals };
 }
 
+/** Points from fifteens, pairs and runs only. These depend on ranks alone, never suits. */
+export function rankPatternPoints(cards: readonly Card[]): number {
+  return [...fifteens(cards), ...pairs(cards), ...runs(cards)].reduce((sum, item) => sum + item.points, 0);
+}
+
 /** True when the cards are all different ranks that form an unbroken sequence (any order). */
 export function isRun(cards: readonly Card[]): boolean {
   const ranks = cards.map((c) => c.rank).sort((a, b) => a - b);
@@ -55,7 +64,7 @@ function fifteens(cards: readonly Card[]): ScoreItem[] {
   const items: ScoreItem[] = [];
   for (let size = 2; size <= cards.length; size++) {
     for (const combo of combinations(cards, size)) {
-      if (combo.reduce((sum, c) => sum + cardValue(c), 0) === 15) {
+      if (combo.reduce((sum, c) => sum + c.value, 0) === 15) {
         items.push({ kind: 'fifteen', cards: combo, points: 2 });
       }
     }
@@ -89,12 +98,4 @@ function flush(hand: readonly Card[], starter: Card, isCrib: boolean): ScoreItem
 function nobs(hand: readonly Card[], starter: Card): ScoreItem[] {
   const jack = hand.find((c) => c.rank === JACK && c.suit === starter.suit);
   return jack ? [{ kind: 'nobs', cards: [jack], points: 1 }] : [];
-}
-
-function assertNoDuplicates(cards: readonly Card[]): void {
-  cards.forEach((card, i) => {
-    if (cards.slice(i + 1).some((other) => sameCard(card, other))) {
-      throw new Error(`${cardLabel(card)} appears twice`);
-    }
-  });
 }
