@@ -1,12 +1,48 @@
-# Cribbage Helper
+# Boardgame Helper
 
-A cribbage site for your phone: play the computer, practice the tricky decisions, or get help with a real game at the table.
+A site for your phone that helps with **cribbage** and **Rummikub**: play the computer, practice the tricky decisions, or get help with a real game at the table.
 
 **Live site:** https://carterkowel.github.io/boardgameHelper/ (open it on your phone and use "Add to Home Screen" to install it).
 
-Rummikub is on hold. Its rules draft is in [docs/rummikub-rules.md](docs/rummikub-rules.md).
+The front page picks the game. Each game has its own tabs: Home, Play, Assist, Train and Learn.
 
-## What it does
+## Rummikub
+
+The rules used are in [docs/rummikub-rules.md](docs/rummikub-rules.md):
+- 2 to 4 players
+- a 30-point initial meld from your own tiles; after it, you may rearrange the table on the same turn
+- jokers on the table can be moved during a rearrangement, but never back to a rack
+- scoring optional (off by default): the first to empty their rack wins
+
+**Find my move** (for a real game; it only knows what you enter)
+- Enter your rack and the sets on the table with a tile picker that knows there are only two of each tile.
+- **Can you meld?** The most points your own sets add up to, and the meld with the fewest and the most tiles.
+- **Best play:** the play that gets the most tiles down, rearranging the whole table if that helps, or "draw a tile".
+- It explains the play as a few steps that change as little of the table as possible ("add your red 5 to red 2–4", "take apart these two sets, add your blue 9, and make these three"), then shows the whole table afterwards.
+- **Or play it slow:** next to the play that gets the most down, the play that the strategy that won most often in the simulations would make for your number of players. It's usually fewer tiles, or a draw that keeps a joker back.
+- "I made this play" and "I drew a tile" keep the rack and table up to date.
+
+**Play the computer**
+- 2, 3 or 4 players: you and up to three computer players.
+- Three levels: Beginner (never rearranges), Standard (plays the most it can) and Expert (the strategy that won most often in the simulations for that number of players).
+- Tap tiles to select them and play them. The table is rearranged for you, and "How your play fits" shows how.
+- Tiles new since your last turn are shown in yellow.
+- Hints (the most you can play, and the slower play), optional scoring, a record for each setup, and a game in progress survives closing the browser.
+
+**Trainer**
+- **Can you meld?** A fresh rack: can you make 30?
+- **Play the most:** a real table from a computer game. Select every tile you can get down.
+
+**Learn:** what simulated games say about whether to play everything you can, jokers, going first, how long games last, and how often you can meld straight away.
+The headline: with 4 players, a player who melds small and then plays one tile a turn won 33.5% of games, against 24.8% for one who always plays the most (the full table is in [the rules doc](docs/rummikub-rules.md#should-you-play-everything-you-can)).
+
+### How the move finder works
+
+The solver ([src/rummikub/solver/arrange.ts](src/rummikub/solver/arrange.ts)) is exact. It goes through the numbers 1 to 13 once, keeping track of the runs still open in each color and the groups being formed at each number (the method of van Rijn, Takes and Vis, 2015). It finds the most tiles you can play with every table tile still in a valid set, usually in well under 20 ms. Tests check it against brute force on thousands of positions.
+
+The initial meld is checked separately: it must be sets from your rack alone, worth 30, before anything on the table can be touched.
+
+## Cribbage
 
 **Play the computer**
 - Four skill levels: Beginner, Casual, Strong and Expert.
@@ -43,7 +79,7 @@ The rules used are in [docs/cribbage-rules.md](docs/cribbage-rules.md):
 
 The engine is written with 3 and 4 players in mind, but the screens are 2-player for now.
 
-## Camera scanning
+## Camera scanning (cribbage)
 
 Tap **Scan** on the count, throw or pegging screens and hold your cards up to the camera, fanned so each corner shows. Each card is ticked off once it has been read in several frames in a row. When the hand is complete (or you tap **Done**) you check the cards, pick the starter, and they're filled in. You can also use a photo instead.
 
@@ -63,7 +99,7 @@ npm install
 npm run dev          # open http://localhost:5173
 npm run dev:phone    # also serves on your Wi-Fi: open http://<your-PC's-IP>:5173 on your phone
 npm test             # all fast tests, including a full game played through the screens
-npm run test:exhaustive   # scores all 12,994,800 possible hands against the published table (~5 min)
+npm run test:exhaustive   # scores all 12,994,800 possible cribbage hands against the published table (~5 min)
 npm run build        # static site in dist/
 ```
 
@@ -71,11 +107,12 @@ Pushing to `main` runs the tests, builds the site and publishes it to the `gh-pa
 
 ## Where the numbers come from
 
-The advice and statistics come from precomputed tables in `src/cribbage/data/`. You only need to rebuild them if the AI changes.
+The advice and statistics come from precomputed tables in `src/cribbage/data/` and `src/rummikub/data/`. You only need to rebuild them if the AI changes.
 
 ```sh
-npm run build:tables   # crib values, pegging values and the per-deal point distributions
-npm run build:stats    # the statistics on the Learn page (about 7 minutes on 12 cores)
+npm run build:tables           # cribbage: crib values, pegging values and the per-deal point distributions
+npm run build:stats            # cribbage: the statistics on the Learn page (about 7 minutes on 12 cores)
+npm run build:rummikub-stats   # Rummikub: strategy games and opening racks (about 40 minutes on 12 cores)
 ```
 
 - **Hand values** are exact: every one of the 46 possible starters is counted.
@@ -98,6 +135,13 @@ src/cribbage/trainer/     trainer challenges and grading
 src/cribbage/vision/      camera scanning: the card model, its background thread and the tracker
 src/cribbage/ui/          pages and components (boards, cards, charts)
 src/cribbage/data/        generated tables (don't edit by hand)
+src/rummikub/core/        tiles, sets and the game engine
+src/rummikub/solver/      the exact arrangement solver, melds, the best play and its explanation
+src/rummikub/ai/          the computer players' strategies
+src/rummikub/play/        games against the computer, and your moves
+src/rummikub/trainer/     trainer challenges
+src/rummikub/ui/          pages and components (tiles, the tile picker, plans)
+src/rummikub/data/        generated statistics (don't edit by hand)
 ```
 
 Tests sit next to the code they test (`*.test.ts`).

@@ -1649,3 +1649,266 @@ button.pcard {
   padding: 4px 3px;
   font-size: 0.75rem;
 }
+
+/* ---------- rummikub tiles ---------- */
+/* Tiles stay cream in dark mode too, like the real ones, so the four number colors read the same way. */
+.rtile {
+  --tw: 36px;
+  --tile-c: #1d2320;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tw);
+  height: calc(var(--tw) * 1.3);
+  padding: 0;
+  border-radius: calc(var(--tw) * 0.16);
+  border: 1px solid #d6caae;
+  background: linear-gradient(180deg, #fffcf3 0%, #f5ecd8 100%);
+  box-shadow: 0 1.5px 0 #c8b994, 0 2px 4px rgba(0, 0, 0, 0.18);
+  color: var(--tile-c);
+  font-weight: 800;
+  font-size: calc(var(--tw) * 0.54);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+button.rtile {
+  cursor: pointer;
+}
+.rtile.c0,
+.tp-color.c0 {
+  --tile-c: #1d2320;
+}
+.rtile.c1,
+.tp-color.c1 {
+  --tile-c: #c41f3e;
+}
+.rtile.c2,
+.tp-color.c2 {
+  --tile-c: #1660c4;
+}
+.rtile.c3,
+.tp-color.c3 {
+  --tile-c: #d67800;
+}
+.rtile-joker {
+  width: 72%;
+  height: auto;
+}
+.rtile.sm {
+  --tw: 27px;
+}
+.rtile.xs {
+  --tw: 21px;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 #c8b994;
+}
+.rtile.selected {
+  transform: translateY(-7px);
+  box-shadow: 0 0 0 2.5px var(--accent), 0 6px 10px rgba(0, 0, 0, 0.25);
+}
+/* New tiles: a yellow face and an amber ring, visible on the felt and on a white panel. */
+.rtile.mark {
+  background: linear-gradient(180deg, #fff6cf 0%, #ffe28f 100%);
+  box-shadow: 0 0 0 2px #d99a00, 0 1.5px 0 #c8b994;
+}
+.rtile.dim {
+  opacity: 0.5;
+}
+.rtile:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.rset {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--surface-2);
+}
+.table .rset {
+  background: rgba(0, 0, 0, 0.24);
+}
+.rset.dim {
+  opacity: 0.72;
+  filter: saturate(0.45);
+}
+.rsets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+.rrack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 5px;
+  padding-top: 8px;
+  min-height: 56px;
+}
+.rrack .rtile {
+  --tw: min(38px, calc((100vw - 64px) / 8.6));
+}
+.rinline {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+/* tile picker */
+.tile-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tp-colors {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.tp-color {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid #d6caae;
+  background: #fbf6ea;
+  color: var(--tile-c);
+  box-shadow: inset 0 -4px 0 var(--tile-c);
+  font-weight: 750;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.tp-color[aria-pressed='true'] {
+  background: var(--tile-c);
+  border-color: var(--tile-c);
+  color: #fff;
+}
+.tp-numbers {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.tp-numbers .rtile {
+  --tw: 44px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+
+/* a play, step by step */
+.plan-steps {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.plan-steps p {
+  margin: 0 0 6px;
+}
+.plan-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.plan-label {
+  width: 3.6em;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.plan-table summary,
+.more summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+.plan-table .rsets {
+  margin-top: 6px;
+}
+
+/* playing the computer */
+.rk-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 6px;
+}
+.rk-player {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.rk-player strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.rk-player.turn {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.rk-player.won {
+  background: var(--good-soft);
+}
+.rk-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: rgba(244, 241, 234, 0.8);
+}
+.rk-table .rsets {
+  min-height: 64px;
+  align-content: flex-start;
+}
+.rk-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rk-actions .btn.primary {
+  grid-column: 1 / -1;
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.set-row:first-of-type {
+  border-top: 0;
+}
+.set-row .rset {
+  flex-wrap: wrap;
+}
+.building {
+  min-height: 46px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.slow-play {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}

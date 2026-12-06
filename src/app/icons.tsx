@@ -26,6 +26,14 @@ export const TrainIcon = () => (
   <Icon><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" /></Icon>
 );
 
+export const TilesIcon = () => (
+  <Icon><rect x="2.5" y="7" width="6" height="10" rx="1.5" /><rect x="9" y="7" width="6" height="10" rx="1.5" /><rect x="15.5" y="7" width="6" height="10" rx="1.5" /><path d="M5.5 10.5v3M12 10.5v3M18.5 10.5v3" /></Icon>
+);
+
+export const RulesIcon = () => (
+  <Icon><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5Z" /><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3" /><path d="M9 7.5h6M9 11h6" /></Icon>
+);
+
 export const LearnIcon = () => (
   <Icon><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M21 20H3" /></Icon>
 );

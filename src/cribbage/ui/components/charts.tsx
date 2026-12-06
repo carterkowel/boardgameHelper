@@ -47,9 +47,17 @@ interface DistributionProps {
   /** Total number of equally likely outcomes, to show "11 of 46". */
   readonly outcomes?: number;
   readonly label: string;
+  /** How a value reads in words (default "7 points"). */
+  readonly valueLabel?: (value: number) => string;
+  /** How a value reads under its bar (default the number). */
+  readonly tickLabel?: (value: number) => string;
+  /** The table's first column (default "Points"). */
+  readonly column?: string;
 }
 
-export function DistributionChart({ distribution, unit, outcomes, label }: DistributionProps) {
+const pointsLabel = (v: number) => `${v} ${v === 1 ? 'point' : 'points'}`;
+
+export function DistributionChart({ distribution, unit, outcomes, label, valueLabel = pointsLabel, tickLabel = String, column = 'Points' }: DistributionProps) {
   const [active, setActive] = useState<number | null>(null);
   const nonzero = distribution.map((p, v) => (p > 0 ? v : -1)).filter((v) => v >= 0);
   if (nonzero.length === 0) return null;
@@ -69,7 +77,7 @@ export function DistributionChart({ distribution, unit, outcomes, label }: Distr
   const describe = (v: number) => {
     const p = distribution[v];
     const count = outcomes ? ` (${Math.round(p * outcomes)} of ${outcomes} ${unit})` : '';
-    return `${v} ${v === 1 ? 'point' : 'points'}: ${(p * 100).toFixed(1)}%${count}`;
+    return `${valueLabel(v)}: ${(p * 100).toFixed(1)}%${count}`;
   };
   return (
     <div class="viz">
@@ -92,16 +100,16 @@ export function DistributionChart({ distribution, unit, outcomes, label }: Distr
           {(maxP * 100).toFixed(0)}%
         </text>
         {values.map((v, i) => (v % every === 0 ? (
-          <text key={v} class="viz-tick" x={pad + (i + 0.5) * band} y={top + H + 14} text-anchor="middle">{v}</text>
+          <text key={v} class="viz-tick" x={pad + (i + 0.5) * band} y={top + H + 14} text-anchor="middle">{tickLabel(v)}</text>
         ) : null))}
       </svg>
       <TableView>
         <table class="data-table">
-          <thead><tr><th>Points</th><th>Chance</th>{outcomes ? <th>{unit}</th> : null}</tr></thead>
+          <thead><tr><th>{column}</th><th>Chance</th>{outcomes ? <th>{unit}</th> : null}</tr></thead>
           <tbody>
             {values.filter((v) => distribution[v] > 0).map((v) => (
               <tr key={v}>
-                <td>{v}</td>
+                <td>{tickLabel(v)}</td>
                 <td>{(distribution[v] * 100).toFixed(1)}%</td>
                 {outcomes ? <td>{Math.round(distribution[v] * outcomes)}</td> : null}
               </tr>
@@ -124,8 +132,21 @@ export interface RateRow {
   readonly note?: string;
 }
 
-/** Horizontal bars growing left or right from 50%, with 95% intervals. */
-export function WinRateBars({ rows, label }: { rows: readonly RateRow[]; label: string }) {
+interface WinRateBarsProps {
+  readonly rows: readonly RateRow[];
+  readonly label: string;
+  /** Where bars start from (default 50%): above it they're one color, below it another. */
+  readonly baseline?: number;
+  /** The right end of the axis (default 100%). */
+  readonly max?: number;
+  /** The readout before a bar is tapped. */
+  readonly intro?: string;
+  /** The table's first column (default "Strategy"). */
+  readonly column?: string;
+}
+
+/** Horizontal bars growing left or right from a baseline (50% by default), with 95% intervals. */
+export function WinRateBars({ rows, label, baseline = 0.5, max = 1, intro, column = 'Strategy' }: WinRateBarsProps) {
   const [active, setActive] = useState<string | null>(null);
   const W = 320;
   const rowH = 40;
@@ -133,29 +154,31 @@ export function WinRateBars({ rows, label }: { rows: readonly RateRow[]; label: 
   const left = 4;
   const right = 44;
   const plotW = W - left - right;
-  const x = (r: number) => left + r * plotW;
-  const mid = x(0.5);
+  const x = (r: number) => left + (Math.min(max, Math.max(0, r)) / max) * plotW;
+  const mid = x(baseline);
+  const ticks = max >= 1 ? [0, 0.25, 0.5, 0.75, 1] : Array.from({ length: Math.round(max / 0.1) + 1 }, (_, i) => i / 10);
   const current = rows.find((r) => r.key === active);
   return (
     <div class="viz">
       <Readout>
         {current
           ? `${current.name}: wins ${(current.rate * 100).toFixed(1)}% (95% range ${(Math.max(0, current.rate - 1.96 * current.se) * 100).toFixed(1)}–${(Math.min(1, current.rate + 1.96 * current.se) * 100).toFixed(1)}%)${current.note ? `. ${current.note}` : ''}`
-          : 'Bars right of the middle line beat the Strong computer more than half the time. Tap a bar for details.'}
+          : intro ?? 'Bars right of the middle line beat the Strong computer more than half the time. Tap a bar for details.'}
       </Readout>
       <svg class="chart" viewBox={`0 0 ${W} ${rows.length * rowH + 18}`} role="img" aria-label={label}>
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+        {ticks.map((t) => (
           <g key={t}>
-            <line class={t === 0.5 ? 'viz-axis' : 'viz-grid'} x1={x(t)} x2={x(t)} y1={0} y2={rows.length * rowH} />
-            <text class="viz-tick" x={x(t)} y={rows.length * rowH + 13} text-anchor="middle">{t * 100}%</text>
+            {Math.abs(t - baseline) > 1e-9 ? <line class="viz-grid" x1={x(t)} x2={x(t)} y1={0} y2={rows.length * rowH} /> : null}
+            <text class="viz-tick" x={x(t)} y={rows.length * rowH + 13} text-anchor="middle">{Math.round(t * 100)}%</text>
           </g>
         ))}
+        <line class="viz-axis" x1={mid} x2={mid} y1={0} y2={rows.length * rowH} />
         {rows.map((r, i) => {
           const y0 = i * rowH;
           const yBar = y0 + 18;
           const lo = Math.max(0, r.rate - 1.96 * r.se);
           const hi = Math.min(1, r.rate + 1.96 * r.se);
-          const above = r.rate >= 0.5;
+          const above = r.rate >= baseline;
           return (
             <g key={r.key} class={`viz-hit${active === r.key ? ' active' : ''}`} tabIndex={0} role="img"
               aria-label={`${r.name}: ${(r.rate * 100).toFixed(1)}%`}
@@ -173,7 +196,7 @@ export function WinRateBars({ rows, label }: { rows: readonly RateRow[]; label: 
       </svg>
       <TableView>
         <table class="data-table">
-          <thead><tr><th>Strategy</th><th>Wins</th><th>±95%</th></tr></thead>
+          <thead><tr><th>{column}</th><th>Wins</th><th>±95%</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key}><td>{r.name}</td><td>{(r.rate * 100).toFixed(1)}%</td><td>{(1.96 * r.se * 100).toFixed(1)}</td></tr>

@@ -10,55 +10,104 @@ import { PlayPage } from '../cribbage/ui/pages/PlayPage.tsx';
 import { SettingsPage } from '../cribbage/ui/pages/SettingsPage.tsx';
 import { TrackerPage } from '../cribbage/ui/pages/TrackerPage.tsx';
 import { DrillPage, TrainerPage } from '../cribbage/ui/pages/TrainerPage.tsx';
-import { AssistIcon, BackIcon, CardsIcon, GearIcon, HomeIcon, LearnIcon, TrainIcon } from './icons.tsx';
+import { AssistPage as RummikubAssistPage } from '../rummikub/ui/pages/AssistPage.tsx';
+import { RummikubHomePage } from '../rummikub/ui/pages/HomePage.tsx';
+import { LearnPage as RummikubLearnPage } from '../rummikub/ui/pages/LearnPage.tsx';
+import { PlayPage as RummikubPlayPage } from '../rummikub/ui/pages/PlayPage.tsx';
+import { RulesPage as RummikubRulesPage } from '../rummikub/ui/pages/RulesPage.tsx';
+import { DrillPage as RummikubDrillPage, TrainerPage as RummikubTrainerPage } from '../rummikub/ui/pages/TrainerPage.tsx';
+import { GamesPage } from './GamesPage.tsx';
+import { AssistIcon, BackIcon, CardsIcon, GearIcon, HomeIcon, LearnIcon, TilesIcon, TrainIcon } from './icons.tsx';
 import { href, useRoute } from './router.ts';
+import { loadJson, saveJson } from './storage.ts';
 
+type Game = 'cribbage' | 'rummikub';
 type TabId = 'home' | 'play' | 'assist' | 'train' | 'learn';
 
 interface RouteDef {
   readonly title: string;
+  /** The game the page belongs to; its tabs show at the bottom. */
+  readonly game: Game | null;
   readonly tab: TabId | null;
   readonly back?: string;
   readonly render: () => JSX.Element;
 }
 
+const GAME_NAMES: Readonly<Record<Game, string>> = { cribbage: 'Cribbage', rummikub: 'Rummikub' };
+
 const ROUTES: Readonly<Record<string, RouteDef>> = {
-  '/': { title: 'Cribbage Helper', tab: 'home', render: () => <HomePage /> },
-  '/play': { title: 'Play the computer', tab: 'play', render: () => <PlayPage /> },
-  '/assist': { title: 'Help with a real game', tab: 'assist', render: () => <AssistPage /> },
-  '/assist/count': { title: 'Count a hand', tab: 'assist', back: '/assist', render: () => <CountPage /> },
-  '/assist/discard': { title: 'What to throw', tab: 'assist', back: '/assist', render: () => <DiscardPage /> },
-  '/assist/pegging': { title: 'Pegging helper', tab: 'assist', back: '/assist', render: () => <PeggingPage /> },
-  '/assist/score': { title: 'Score tracker', tab: 'assist', back: '/assist', render: () => <TrackerPage /> },
-  '/train': { title: 'Trainer', tab: 'train', render: () => <TrainerPage /> },
-  '/train/count': { title: 'Count the hand', tab: 'train', back: '/train', render: () => <DrillPage kind="count" /> },
-  '/train/discard': { title: 'Best throw', tab: 'train', back: '/train', render: () => <DrillPage kind="discard" /> },
-  '/train/pegging': { title: 'Best pegging play', tab: 'train', back: '/train', render: () => <DrillPage kind="peg" /> },
-  '/train/pegpoints': { title: 'Pegging points', tab: 'train', back: '/train', render: () => <DrillPage kind="pegPoints" /> },
-  '/learn': { title: 'Strategy & statistics', tab: 'learn', render: () => <LearnPage /> },
-  '/settings': { title: 'Settings', tab: null, back: '/', render: () => <SettingsPage /> },
+  '/': { title: 'Boardgame Helper', game: null, tab: null, render: () => <GamesPage /> },
+  '/settings': { title: 'Settings', game: null, tab: null, back: '/', render: () => <SettingsPage /> },
+
+  '/cribbage': { title: 'Cribbage', game: 'cribbage', tab: 'home', back: '/', render: () => <HomePage /> },
+  '/play': { title: 'Play the computer', game: 'cribbage', tab: 'play', render: () => <PlayPage /> },
+  '/assist': { title: 'Help with a real game', game: 'cribbage', tab: 'assist', render: () => <AssistPage /> },
+  '/assist/count': { title: 'Count a hand', game: 'cribbage', tab: 'assist', back: '/assist', render: () => <CountPage /> },
+  '/assist/discard': { title: 'What to throw', game: 'cribbage', tab: 'assist', back: '/assist', render: () => <DiscardPage /> },
+  '/assist/pegging': { title: 'Pegging helper', game: 'cribbage', tab: 'assist', back: '/assist', render: () => <PeggingPage /> },
+  '/assist/score': { title: 'Score tracker', game: 'cribbage', tab: 'assist', back: '/assist', render: () => <TrackerPage /> },
+  '/train': { title: 'Trainer', game: 'cribbage', tab: 'train', render: () => <TrainerPage /> },
+  '/train/count': { title: 'Count the hand', game: 'cribbage', tab: 'train', back: '/train', render: () => <DrillPage kind="count" /> },
+  '/train/discard': { title: 'Best throw', game: 'cribbage', tab: 'train', back: '/train', render: () => <DrillPage kind="discard" /> },
+  '/train/pegging': { title: 'Best pegging play', game: 'cribbage', tab: 'train', back: '/train', render: () => <DrillPage kind="peg" /> },
+  '/train/pegpoints': { title: 'Pegging points', game: 'cribbage', tab: 'train', back: '/train', render: () => <DrillPage kind="pegPoints" /> },
+  '/learn': { title: 'Strategy & statistics', game: 'cribbage', tab: 'learn', render: () => <LearnPage /> },
+
+  '/rummikub': { title: 'Rummikub', game: 'rummikub', tab: 'home', back: '/', render: () => <RummikubHomePage /> },
+  '/rummikub/play': { title: 'Play the computer', game: 'rummikub', tab: 'play', render: () => <RummikubPlayPage /> },
+  '/rummikub/assist': { title: 'Find my move', game: 'rummikub', tab: 'assist', render: () => <RummikubAssistPage /> },
+  '/rummikub/train': { title: 'Trainer', game: 'rummikub', tab: 'train', render: () => <RummikubTrainerPage /> },
+  '/rummikub/train/meld': { title: 'Can you meld?', game: 'rummikub', tab: 'train', back: '/rummikub/train', render: () => <RummikubDrillPage kind="meld" /> },
+  '/rummikub/train/most': { title: 'Play the most', game: 'rummikub', tab: 'train', back: '/rummikub/train', render: () => <RummikubDrillPage kind="most" /> },
+  '/rummikub/learn': { title: 'Strategy & statistics', game: 'rummikub', tab: 'learn', render: () => <RummikubLearnPage /> },
+  '/rummikub/rules': { title: 'Rules', game: 'rummikub', tab: 'home', back: '/rummikub', render: () => <RummikubRulesPage /> },
 };
 
-const TABS: readonly { readonly id: TabId; readonly path: string; readonly label: string; readonly icon: () => JSX.Element }[] = [
-  { id: 'home', path: '/', label: 'Home', icon: HomeIcon },
-  { id: 'play', path: '/play', label: 'Play', icon: CardsIcon },
-  { id: 'assist', path: '/assist', label: 'Assist', icon: AssistIcon },
-  { id: 'train', path: '/train', label: 'Train', icon: TrainIcon },
-  { id: 'learn', path: '/learn', label: 'Learn', icon: LearnIcon },
-];
+interface TabDef {
+  readonly id: TabId;
+  readonly path: string;
+  readonly label: string;
+  readonly icon: () => JSX.Element;
+}
+
+const TABS: Readonly<Record<Game, readonly TabDef[]>> = {
+  cribbage: [
+    { id: 'home', path: '/cribbage', label: 'Home', icon: HomeIcon },
+    { id: 'play', path: '/play', label: 'Play', icon: CardsIcon },
+    { id: 'assist', path: '/assist', label: 'Assist', icon: AssistIcon },
+    { id: 'train', path: '/train', label: 'Train', icon: TrainIcon },
+    { id: 'learn', path: '/learn', label: 'Learn', icon: LearnIcon },
+  ],
+  rummikub: [
+    { id: 'home', path: '/rummikub', label: 'Home', icon: HomeIcon },
+    { id: 'play', path: '/rummikub/play', label: 'Play', icon: TilesIcon },
+    { id: 'assist', path: '/rummikub/assist', label: 'My move', icon: AssistIcon },
+    { id: 'train', path: '/rummikub/train', label: 'Train', icon: TrainIcon },
+    { id: 'learn', path: '/rummikub/learn', label: 'Learn', icon: LearnIcon },
+  ],
+};
+
+const LAST_GAME_KEY = 'lastGame';
 
 export function App() {
   const path = useRoute();
   const route = ROUTES[path] ?? ROUTES['/'];
+  // Pages that belong to no game (Settings) keep the tabs of the game you came from.
+  const game: Game | null = route.game ?? (route === ROUTES['/'] ? null : loadJson<Game>(LAST_GAME_KEY, 'cribbage'));
+
+  // Settings goes back to the home page of the game you came from.
+  const back = path === '/settings' && game ? TABS[game][0].path : route.back;
 
   useEffect(() => {
-    document.title = route === ROUTES['/'] ? 'Cribbage Helper' : `${route.title} · Cribbage Helper`;
+    if (route.game) saveJson(LAST_GAME_KEY, route.game);
+    const site = route.game ? GAME_NAMES[route.game] : 'Boardgame Helper';
+    document.title = route === ROUTES['/'] || route.title === site ? site : `${route.title} · ${site}`;
   }, [route]);
 
   return (
     <div class="app">
       <header class="topbar">
-        {route.back ? <a class="back" href={href(route.back)} aria-label="Back"><BackIcon /></a> : null}
+        {back ? <a class="back" href={href(back)} aria-label="Back"><BackIcon /></a> : null}
         <span class="title">{route.title}</span>
         {path === '/settings' ? null : (
           <a class="icon-btn" href={href('/settings')} aria-label="Settings"><GearIcon /></a>
@@ -67,15 +116,19 @@ export function App() {
       <main class="page" key={path}>
         {route.render()}
       </main>
-      <nav class="tabbar" aria-label="Sections">
-        {TABS.map((tab) => (
-          <a key={tab.id} class={`tab${route.tab === tab.id ? ' active' : ''}`} href={href(tab.path)}
-            aria-current={route.tab === tab.id ? 'page' : undefined}>
-            <tab.icon />
-            <span>{tab.label}</span>
-          </a>
-        ))}
-      </nav>
+      {game ? (
+        <nav class="tabbar" aria-label={`${GAME_NAMES[game]} sections`}>
+          {TABS[game].map((tab) => {
+            const active = route.game === game && route.tab === tab.id;
+            return (
+              <a key={tab.id} class={`tab${active ? ' active' : ''}`} href={href(tab.path)} aria-current={active ? 'page' : undefined}>
+                <tab.icon />
+                <span>{tab.label}</span>
+              </a>
+            );
+          })}
+        </nav>
+      ) : null}
     </div>
   );
 }

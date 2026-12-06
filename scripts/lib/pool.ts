@@ -1,9 +1,10 @@
-// Run jobs across worker threads (one per CPU core, minus one), returning results in job order.
+// Run jobs across worker threads (one per CPU core, minus one, or THREADS=n), returning results in job order.
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 
 export async function runPool<J, R>(workerUrl: URL, jobs: readonly J[], label: string): Promise<R[]> {
-  const threads = Math.max(1, Math.min(jobs.length, os.cpus().length - 1));
+  const cores = Number(process.env.THREADS) || os.cpus().length - 1;
+  const threads = Math.max(1, Math.min(jobs.length, cores));
   const results = new Array<R>(jobs.length);
   let next = 0;
   let done = 0;

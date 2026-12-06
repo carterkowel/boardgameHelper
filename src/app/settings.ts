@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { BotLevel } from '../cribbage/ai/bots.ts';
 import type { BoardThemeId } from '../cribbage/ui/components/boardThemes.ts';
+import type { RummikubLevel } from '../rummikub/play/session.ts';
+import type { TileSort } from '../rummikub/ui/components/Tiles.tsx';
 import { loadJson, saveJson } from './storage.ts';
 
 export interface Settings {
@@ -14,6 +16,13 @@ export interface Settings {
   readonly playerName: string;
   /** Offer hints during games against the computer. */
   readonly hints: boolean;
+  /** Rummikub: players in a game against the computer (you included). */
+  readonly rummikubPlayers: number;
+  readonly rummikubLevel: RummikubLevel;
+  /** Rummikub: keep score (losers lose what's left on their racks). Off: the first to go out wins, that's all. */
+  readonly rummikubScoring: boolean;
+  readonly rummikubHints: boolean;
+  readonly rummikubSort: TileSort;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -23,6 +32,11 @@ export const DEFAULT_SETTINGS: Settings = {
   boardTheme: 'classic',
   playerName: 'You',
   hints: true,
+  rummikubPlayers: 4,
+  rummikubLevel: 'standard',
+  rummikubScoring: false,
+  rummikubHints: true,
+  rummikubSort: 'color',
 };
 
 const KEY = 'settings';

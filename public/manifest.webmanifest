@@ -1,7 +1,7 @@
 {
-  "name": "Cribbage Helper",
-  "short_name": "Cribbage",
-  "description": "Play cribbage, train, and get help with real games.",
+  "name": "Boardgame Helper",
+  "short_name": "Boardgames",
+  "description": "Cribbage and Rummikub: play the computer, train, and get help with real games.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

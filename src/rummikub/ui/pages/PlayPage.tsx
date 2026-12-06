@@ -1,0 +1,356 @@
+// Play Rummikub against one to three computer players.
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { type Settings, useSettings } from '../../../app/settings.ts';
+import { createRng, randomInt, randomSeed } from '../../../cribbage/core/rng.ts';
+import { Check, Segmented, percent, signed } from '../../../cribbage/ui/components/controls.tsx';
+import type { GameState, TurnRecord } from '../../core/game.ts';
+import { type Tile, countsOf, tileName } from '../../core/tiles.ts';
+import type { Explanation } from '../../solver/explain.ts';
+import { MELD_POINTS, bestMeldPoints } from '../../solver/meld.ts';
+import {
+  HUMAN, LEVELS, type Hint, type PlayAction, type Records, type Session, actionOf, addResult, computerAction, hintFor,
+  humanPlay, levelInfo, loadRecords, loadSession, recordKey, replay, saveSession,
+} from '../../play/session.ts';
+import { RummikubLevelPicker } from '../components/LevelPicker.tsx';
+import { PlanView } from '../components/PlanView.tsx';
+import { RackView, SORT_OPTIONS, SetView, TableSets, type TileSort } from '../components/Tiles.tsx';
+import { SlowPlayView } from '../components/StrategyNote.tsx';
+
+export function PlayPage() {
+  const [session, setSessionState] = useState<Session | null>(() => loadSession());
+  const setSession = (s: Session | null) => {
+    setSessionState(s);
+    saveSession(s);
+  };
+  // Keyed by the game, so "Play again" starts with a clean slate (no selection or hint left over).
+  return session
+    ? <GameTable key={`${session.config.seed}-${session.config.startedAt}`} session={session} setSession={setSession} />
+    : <PlaySetup onStart={setSession} />;
+}
+
+function newSession(s: Settings): Session {
+  const seed = randomSeed();
+  const players = s.rummikubPlayers;
+  return {
+    version: 1,
+    config: {
+      seed, players, level: s.rummikubLevel, scoring: s.rummikubScoring, hints: s.rummikubHints,
+      firstPlayer: randomInt(players, createRng(seed ^ 0x5bd1e995)), startedAt: Date.now(),
+    },
+    actions: [],
+  };
+}
+
+export function playerNames(players: number, you: string): string[] {
+  return [you, ...Array.from({ length: players - 1 }, (_, i) => `Computer ${i + 1}`)];
+}
+
+// ---------- setup ----------
+
+const PLAYER_OPTIONS = [
+  { value: '2', label: '2 players' },
+  { value: '3', label: '3 players' },
+  { value: '4', label: '4 players' },
+] as const;
+
+function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
+  const [settings, update] = useSettings();
+  const players = settings.rummikubPlayers;
+  return (
+    <div class="stack">
+      <section class="panel stack tight">
+        <h2>Players</h2>
+        <Segmented label="Players" value={String(players)} options={PLAYER_OPTIONS}
+          onChange={(v) => update({ rummikubPlayers: Number(v) })} />
+        <p class="tiny muted">You and {players - 1} computer player{players === 2 ? '' : 's'}.</p>
+      </section>
+      <section class="panel stack tight">
+        <h2>Computer players</h2>
+        <RummikubLevelPicker value={settings.rummikubLevel} onChange={(rummikubLevel) => update({ rummikubLevel })} players={settings.rummikubPlayers} />
+      </section>
+      <section class="panel stack tight">
+        <h2>Options</h2>
+        <Check checked={settings.rummikubHints} onChange={(rummikubHints) => update({ rummikubHints })} label="Hints"
+          hint="A Hint button on your turns: the play that gets the most tiles down, step by step, and what the best strategy would play instead." />
+        <Check checked={settings.rummikubScoring} onChange={(rummikubScoring) => update({ rummikubScoring })} label="Keep score"
+          hint="Everyone else loses what’s left on their rack (a joker costs 30) and the winner gains it. Off: whoever goes out first wins, and that’s all." />
+      </section>
+      <button type="button" class="btn primary big" onClick={() => onStart(newSession(settings))}>
+        Start a {players}-player game
+      </button>
+      <RecordTable records={loadRecords()} />
+    </div>
+  );
+}
+
+function RecordTable({ records }: { records: Records }) {
+  const rows = [2, 3, 4].flatMap((players) => LEVELS.map((l) => ({ players, l, r: records[recordKey(players, l.level)] })))
+    .filter((row) => row.r?.played);
+  if (rows.length === 0) return null;
+  return (
+    <section class="panel">
+      <h2>Your record</h2>
+      <table class="data-table">
+        <thead><tr><th>Game</th><th>Won</th><th>Win %</th><th>Fair share</th></tr></thead>
+        <tbody>
+          {rows.map(({ players, l, r }) => (
+            <tr key={`${players}-${l.level}`}>
+              <td>{players} players, {l.name}</td>
+              <td>{Number(r.won.toFixed(1))} of {r.played}</td>
+              <td>{percent(r.won / r.played)}</td>
+              <td>{percent(1 / players)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="tiny muted" style={{ marginTop: '6px' }}>Fair share: how often you’d win if everyone played equally well.</p>
+    </section>
+  );
+}
+
+// ---------- the game ----------
+
+function GameTable({ session, setSession }: { session: Session; setSession: (s: Session | null) => void }) {
+  const [settings, update] = useSettings();
+  const { config } = session;
+  const { state, applied, seenTable, drawn } = useMemo(() => replay(session), [session]);
+  const names = playerNames(config.players, settings.playerName.trim() || 'You');
+  const myTurn = !state.result && state.turn === HUMAN;
+  const melded = state.melded[HUMAN];
+  const rack = state.racks[HUMAN];
+  const [selected, setSelected] = useState<readonly Tile[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [hint, setHint] = useState<Hint | null>(null);
+  const [mine, setMine] = useState<Explanation | null>(null);
+  const sort: TileSort = settings.rummikubSort;
+
+  const push = (action: PlayAction) => {
+    setHint(null);
+    setProblem(null);
+    setSession({ ...session, actions: [...session.actions.slice(0, applied), action] });
+  };
+
+  // The computer players move one after another, with a pause so you can follow what happens.
+  useEffect(() => {
+    if (state.result || state.turn === HUMAN) return;
+    const timer = window.setTimeout(() => push(computerAction(state, config.level)), 900);
+    return () => window.clearTimeout(timer);
+  }, [session]);
+
+  // Record the result once.
+  useEffect(() => {
+    if (!state.result || session.recorded) return;
+    addResult(loadRecords(), config, state);
+    setSession({ ...session, recorded: true });
+  }, [state.result]);
+
+  const toggle = (tile: Tile) => {
+    setProblem(null);
+    setSelected(selected.includes(tile) ? selected.filter((t) => t !== tile) : [...selected, tile]);
+  };
+  const play = () => {
+    const result = humanPlay(state, selected);
+    if (!result.ok) {
+      setProblem(result.problem);
+      return;
+    }
+    setMine(result.explanation);
+    setSelected([]);
+    push(actionOf(result.move));
+  };
+  const draw = () => {
+    setSelected([]);
+    setMine(null);
+    push({ t: 'draw' });
+  };
+  const quit = () => {
+    if (state.result || window.confirm('Quit this game? It won’t count in your record.')) setSession(null);
+  };
+  const selectedPoints = useMemo(() => (melded || selected.length < 3 ? null : bestMeldPoints(countsOf(selected))), [selected, melded]);
+  const newTiles = useMemo(() => new Set(state.table.flat().filter((t) => !seenTable.has(t))), [state, seenTable]);
+
+  return (
+    <div class="stack">
+      <Players state={state} names={names} />
+      <div class="table rk-table">
+        <div class="rk-meta">
+          <span>{state.pool.length ? `Pool: ${state.pool.length} tiles` : 'The pool is empty'}</span>
+          <span>{levelInfo(config.level).name}{config.scoring ? ' · scoring' : ''}</span>
+        </div>
+        <Feed state={state} names={names} drawn={drawn} />
+        <TableSets sets={state.table} mark={newTiles} size="sm" empty="Nothing on the table yet. The first play is someone’s initial meld." />
+        {newTiles.size ? <p class="tiny muted" style={{ margin: 0 }}>Yellow tiles are new since your last turn.</p> : null}
+      </div>
+
+      {state.result ? (
+        <GameOver state={state} names={names} scoring={config.scoring}
+          onAgain={() => setSession(newSession({ ...settings, rummikubPlayers: config.players, rummikubLevel: config.level, rummikubScoring: config.scoring, rummikubHints: config.hints }))}
+          onSetup={() => setSession(null)} />
+      ) : (
+        <section class="panel stack tight">
+          <div class="row between">
+            <h2 style={{ margin: 0 }}>{myTurn ? 'Your turn' : `${names[state.turn]}’s turn…`}</h2>
+            <Segmented label="Sort tiles" value={sort} onChange={(rummikubSort) => update({ rummikubSort })}
+              options={SORT_OPTIONS} />
+          </div>
+          <RackView tiles={rack} sort={sort} selected={selected} onTap={toggle} mark={drawn ? new Set([drawn]) : undefined} />
+          <p class="tiny muted" style={{ margin: 0 }}>
+            {rack.length} tiles{drawn ? ` · you drew the ${tileName(drawn)} (yellow)` : ''}
+            {melded ? '' : ` · your first play needs sets of your own worth ${MELD_POINTS}`}
+            {selectedPoints !== null ? ` · selected sets: ${selectedPoints} points` : ''}
+          </p>
+          {problem ? <p class="notice bad small" role="alert">{problem}</p> : null}
+          <div class="rk-actions">
+            <button type="button" class="btn primary" disabled={!myTurn || selected.length === 0} onClick={play}>
+              {selected.length ? `Play ${selected.length} tile${selected.length === 1 ? '' : 's'}` : 'Tap tiles to play them'}
+            </button>
+            <button type="button" class="btn" disabled={!myTurn} onClick={draw}>{state.pool.length ? 'Draw a tile' : 'Pass'}</button>
+            {config.hints ? (
+              <button type="button" class="btn" disabled={!myTurn} onClick={() => setHint(hint ? null : hintFor(state))}>
+                {hint ? 'Hide hint' : 'Hint'}
+              </button>
+            ) : (
+              <button type="button" class="btn" disabled={selected.length === 0} onClick={() => setSelected([])}>Clear</button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {hint && myTurn ? <HintPanel hint={hint} state={state} onSelect={(tiles) => { setSelected(tiles); setProblem(null); }} /> : null}
+      {mine && !hint ? (
+        <section class="panel stack tight">
+          <h2>How your play fits</h2>
+          <PlanView explanation={mine} />
+        </section>
+      ) : null}
+
+      <div class="row between">
+        <button type="button" class="btn small" onClick={quit}>{state.result ? 'Done' : 'Quit game'}</button>
+        <a class="small" href="#/rummikub/rules">Rules used</a>
+      </div>
+    </div>
+  );
+}
+
+function Players({ state, names }: { state: GameState; names: readonly string[] }) {
+  return (
+    <div class="rk-players" role="list" aria-label="Players">
+      {names.map((name, p) => {
+        const won = state.result?.winners.includes(p);
+        const turn = !state.result && state.turn === p;
+        return (
+          <div key={p} role="listitem" class={`rk-player${turn ? ' turn' : ''}${won ? ' won' : ''}`}>
+            <strong>{name}</strong>
+            {state.racks[p].length} tile{state.racks[p].length === 1 ? '' : 's'}
+            {state.melded[p] ? '' : ' · no meld yet'}
+            {won ? ' · winner' : ''}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function turnText(record: TurnRecord, names: readonly string[], drawn: Tile | null): string {
+  const who = names[record.player];
+  switch (record.action) {
+    case 'play':
+      return `${who} played ${record.played} tile${record.played === 1 ? '' : 's'}${record.meld ? ' (initial meld)' : ''}.`;
+    case 'draw':
+      return record.player === HUMAN && drawn ? `${who} drew the ${tileName(drawn)}.` : `${who} drew a tile.`;
+    case 'pass':
+      return `${who} passed.`;
+  }
+}
+
+/** What happened since your last turn. */
+function Feed({ state, names, drawn }: { state: GameState; names: readonly string[]; drawn: Tile | null }) {
+  let start = 0;
+  for (let i = state.log.length - 1; i >= 0; i--) {
+    if (state.log[i].player === HUMAN) {
+      start = i;
+      break;
+    }
+  }
+  const lines = state.log.slice(start).map((r) => turnText(r, names, drawn));
+  if (state.log.length === 0 && state.turn !== HUMAN) lines.push(`${names[state.turn]} goes first.`);
+  if (state.log.length === 0 && state.turn === HUMAN) lines.push('You go first.');
+  if (!state.result && state.turn !== HUMAN) lines.push(`${names[state.turn]} is thinking…`);
+  return (
+    <div class="feed" aria-live="polite">
+      {lines.slice(-5).map((t, i) => <div key={`${state.log.length}-${i}`} class="feed-line">{t}</div>)}
+    </div>
+  );
+}
+
+function HintPanel({ hint, state, onSelect }: { hint: Hint; state: GameState; onSelect: (tiles: readonly Tile[]) => void }) {
+  if (!hint.explanation) {
+    return (
+      <section class="panel stack tight">
+        <h2>Hint: draw a tile</h2>
+        <p class="small">
+          {hint.meldPoints !== null
+            ? `You can’t make your initial meld yet: the most your own sets add up to is ${hint.meldPoints} points, and you need ${MELD_POINTS}.`
+            : 'None of your tiles fit on the table, however it’s rearranged.'}
+        </p>
+      </section>
+    );
+  }
+  const { explanation } = hint;
+  const n = explanation.played.length;
+  const out = n === state.racks[state.turn].length;
+  return (
+    <section class="panel stack tight">
+      <div class="row between">
+        <h2 style={{ margin: 0 }}>Hint: play {n} tile{n === 1 ? '' : 's'}{out ? ' and go out!' : ''}</h2>
+        <button type="button" class="btn small" onClick={() => onSelect(explanation.played)}>Select them</button>
+      </div>
+      <PlanView explanation={explanation} />
+      {hint.slow ? <SlowPlayView slow={hint.slow} players={state.rules.players} most={n} onSelect={onSelect} /> : null}
+    </section>
+  );
+}
+
+function GameOver({ state, names, scoring, onAgain, onSetup }: {
+  state: GameState; names: readonly string[]; scoring: boolean; onAgain: () => void; onSetup: () => void;
+}) {
+  const result = state.result!;
+  const youWon = result.winners.includes(HUMAN);
+  const winners = result.winners.map((p) => names[p]).join(' and ');
+  const title = result.reason === 'out'
+    ? youWon ? 'You went out first. You win!' : `${winners} went out first and wins.`
+    : youWon ? (result.winners.length > 1 ? `A tie: ${winners} win.` : 'You win with the lowest rack!') : `${winners} ${result.winners.length > 1 ? 'win' : 'wins'} with the lowest rack.`;
+  return (
+    <section class="panel stack tight">
+      <h2>{title}</h2>
+      {result.reason === 'blocked' ? (
+        <p class="small muted">The pool ran out and nobody could play, so the lowest rack total wins (a joker counts 30).</p>
+      ) : null}
+      <table class="data-table">
+        <thead><tr><th>Player</th><th>Tiles left</th><th>Worth</th>{scoring ? <th>Score</th> : null}</tr></thead>
+        <tbody>
+          {names.map((name, p) => (
+            <tr key={p} class={result.winners.includes(p) ? 'best' : ''}>
+              <td>{name}</td>
+              <td>{state.racks[p].length}</td>
+              <td>{result.rackTotals[p]}</td>
+              {scoring ? <td>{signed(result.scores[p], 0)}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <details class="more">
+        <summary>Everyone’s last tiles</summary>
+        <div class="stack tight" style={{ marginTop: '8px' }}>
+          {names.map((name, p) => (state.racks[p].length ? (
+            <div key={p}><div class="small">{name}</div><SetView set={state.racks[p]} size="xs" /></div>
+          ) : null))}
+        </div>
+      </details>
+      <div class="row">
+        <button type="button" class="btn primary" onClick={onAgain}>Play again</button>
+        <button type="button" class="btn" onClick={onSetup}>Change the setup</button>
+      </div>
+    </section>
+  );
+}
