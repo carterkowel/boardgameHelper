@@ -314,7 +314,7 @@ function LoadingNote({ fraction }: { readonly fraction: number }) {
       </div>
       <p class="tiny muted">
         {percent < 100 ? `Downloading the card reader: ${percent}%. ` : 'Starting the card reader… '}
-        The first time is a 25–40 MB download (Wi-Fi is best); after that it’s saved on this device.
+        The first time is a 12–16 MB download (Wi-Fi is best); after that it’s saved on this device.
       </p>
     </div>
   );

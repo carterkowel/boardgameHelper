@@ -52,7 +52,7 @@ It's free and works offline: the cards are read on the phone itself, and no pict
 - **Model:** a YOLO11s detector that finds the printed rank-and-suit corner of each card. It is [lgd-cards-gen3](https://huggingface.co/sroot/lgd-cards-gen3), stored with int8 weights to cut the download from 38 MB to 10 MB ([scripts/quantize-card-model.py](scripts/quantize-card-model.py)).
 - **Licence:** the model is AGPL-3.0. Where it comes from, and the change made to it, are in [src/cribbage/vision/model/NOTICE.md](src/cribbage/vision/model/NOTICE.md).
 - **Runtime:** [ONNX Runtime Web](https://onnxruntime.ai/), in a background thread. It uses the phone's graphics chip (WebGPU) when it can, and otherwise the processor (WebAssembly) at a smaller picture size.
-- **First use:** a one-time download of about 25 MB (processor) or 39 MB (graphics chip). The offline cache keeps it after that.
+- **First use:** a one-time download of about 12 MB (processor) or 16 MB (graphics chip), compressed. The offline cache keeps it after that.
 - **Accuracy:** it reads standard cards well. It struggles with unusual designs, and with corners that are tiny, blurred or covered. Always check the cards before using them.
 - **Camera access:** browsers only allow the camera on https pages (like the live site) or on localhost. `npm run dev:phone` serves over plain http, so on your phone use **Use a photo** there instead.
 
