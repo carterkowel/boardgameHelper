@@ -9,6 +9,7 @@ import { GamesPage } from '../../../app/GamesPage.tsx';
 import { DEFAULT_SETTINGS, updateSettings } from '../../../app/settings.ts';
 import { loadJson } from '../../../app/storage.ts';
 import { SettingsPage } from '../../../cribbage/ui/pages/SettingsPage.tsx';
+import { SLOW_POSITIONS } from '../../data/slowPositions.ts';
 import { AssistPage } from './AssistPage.tsx';
 import { RummikubHomePage } from './HomePage.tsx';
 import { LearnPage } from './LearnPage.tsx';
@@ -120,11 +121,28 @@ describe('Rummikub pages render', () => {
     expect(root.querySelector('[role="status"]')?.textContent).toMatch(/You can get \d+ tiles down/);
     expect(root.querySelector('.plan-steps li')).toBeTruthy();
   }, 30_000);
+
+  it('the play-it-slow drill loads a position and grades an answer', async () => {
+    mount(<DrillPage kind="slow" />);
+    tick(50);
+    // The positions load only when the drill opens.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    if (SLOW_POSITIONS.length === 0) {
+      expect(root.textContent).toMatch(/haven’t been generated/);
+      return;
+    }
+    click(buttonByText(/^Play all \d+$/));
+    expect(root.querySelector('[role="status"]')?.textContent).toMatch(/won more often here/);
+    expect(root.textContent).toMatch(/played out [\d,]+ times each way/);
+    expect(root.querySelectorAll('.plan-steps').length).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe('playing the computer', () => {
-  it('plays a whole game through the page, taking every hint', () => {
-    updateSettings({ rummikubPlayers: 2, rummikubLevel: 'standard' });
+  it('plays a whole game through the page, taking every hint, and keeps a running score', () => {
+    updateSettings({ rummikubPlayers: 2, rummikubLevel: 'standard', rummikubScoring: true });
     mount(<PlayPage />);
     click(buttonByText(/Start a 2-player game/));
     let turns = 0;
@@ -151,6 +169,10 @@ describe('playing the computer', () => {
     expect(turns).toBeGreaterThan(3);
     const records = loadJson<Record<string, { played: number }>>('rummikub:records', {});
     expect(records['2-standard']?.played).toBe(1);
+    const running = loadJson<{ games: number; totals: number[] } | null>('rummikub:running', null);
+    expect(running?.games).toBe(1);
+    expect(running!.totals.reduce((a, b) => a + b, 0)).toBeCloseTo(0);
+    expect(root.textContent).toMatch(/Total \(1 game\)/);
     click(buttonByText(/Play again/));
     expect(root.textContent).toMatch(/Your turn|’s turn/);
   }, 120_000);

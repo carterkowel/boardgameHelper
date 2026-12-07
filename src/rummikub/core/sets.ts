@@ -106,3 +106,42 @@ export function meldValue(sets: readonly TableSet[]): number | null {
 export function displayOrder(set: TableSet): TableSet {
   return shapeOf(set)?.tiles ?? set;
 }
+
+/**
+ * Every way a valid set's jokers can be read: the kinds they stand for, sorted (the jokers are alike, so it
+ * doesn't matter which is which). A joker at the end of a run can stand for the tile at either end, and one in
+ * a group of 3 for either missing color. A set with no jokers has one reading, []; an invalid set has none.
+ */
+export function jokerReadings(set: TableSet): number[][] {
+  const n = set.length;
+  const real = set.filter((t) => !t.joker);
+  const jokers = n - real.length;
+  if (jokers === 0) return isValidSet(set) ? [[]] : [];
+  if (real.length === 0) return [];
+  const out = new Map<string, number[]>();
+  const add = (kinds: number[]) => {
+    const sorted = kinds.slice().sort((a, b) => a - b);
+    out.set(sorted.join(','), sorted);
+  };
+  const numbers = real.map((t) => t.number);
+  const sameColor = real.every((t) => t.color === real[0].color);
+  if (n >= 3 && n <= 13 && sameColor && new Set(numbers).size === real.length) {
+    const lo = Math.min(...numbers);
+    const hi = Math.max(...numbers);
+    for (let start = Math.max(1, hi - n + 1); start <= Math.min(lo, 14 - n); start++) {
+      const missing: number[] = [];
+      for (let number = start; number < start + n; number++) if (!numbers.includes(number)) missing.push(kindOf(real[0].color, number));
+      add(missing);
+    }
+  }
+  const colors = new Set(real.map((t) => t.color));
+  if (n >= 3 && n <= 4 && real.every((t) => t.number === real[0].number) && colors.size === real.length) {
+    const missing = ([0, 1, 2, 3] as Color[]).filter((c) => !colors.has(c)).map((c) => kindOf(c, real[0].number));
+    const choose = (from: number, picked: number[]) => {
+      if (picked.length === jokers) return add(picked);
+      for (let i = from; i < missing.length; i++) choose(i + 1, [...picked, missing[i]]);
+    };
+    choose(0, []);
+  }
+  return [...out.values()];
+}

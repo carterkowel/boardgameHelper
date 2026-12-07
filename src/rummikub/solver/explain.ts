@@ -16,7 +16,9 @@ export type Step =
   /** Put down a new set made only of rack tiles. */
   | { readonly type: 'new'; readonly set: TableSet }
   /** Take some sets apart and, with some rack tiles, make new ones. */
-  | { readonly type: 'rearrange'; readonly from: readonly TableSet[]; readonly tiles: readonly Tile[]; readonly into: readonly TableSet[] };
+  | { readonly type: 'rearrange'; readonly from: readonly TableSet[]; readonly tiles: readonly Tile[]; readonly into: readonly TableSet[] }
+  /** Swap a rack tile for the joker standing for it (when only a swap can free a joker). */
+  | { readonly type: 'swap'; readonly tile: Tile; readonly joker: Tile; readonly before: TableSet; readonly after: TableSet };
 
 export interface PlacedSet {
   /** In display order. */
@@ -33,6 +35,8 @@ export interface Explanation {
   readonly table: readonly PlacedSet[];
   /** The rack tiles played. */
   readonly played: readonly Tile[];
+  /** Jokers freed by a swap this turn, which go back on the table like rack tiles. */
+  readonly freed?: ReadonlySet<Tile>;
 }
 
 /** Take a tile of this kind (or a joker, for JOKER_INDEX) out of the pool. */

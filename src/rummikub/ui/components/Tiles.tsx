@@ -32,20 +32,22 @@ interface TileViewProps {
   /** Makes the tile a button. */
   readonly onClick?: () => void;
   readonly disabled?: boolean;
+  /** What a screen reader says, if not just the tile's name. */
+  readonly label?: string;
 }
 
-export function TileView({ tile, size = 'md', selected, mark, dim, onClick, disabled }: TileViewProps) {
+export function TileView({ tile, size = 'md', selected, mark, dim, onClick, disabled, label }: TileViewProps) {
   const cls = `rtile ${size} ${tile.joker ? 'joker' : `c${tile.color}`}${selected ? ' selected' : ''}${mark ? ' mark' : ''}${dim ? ' dim' : ''}`;
   const face = tile.joker ? <JokerFace /> : <span class="rtile-n">{tile.number}</span>;
   const name = tileName(tile) + (mark ? ' (new)' : '');
   if (onClick) {
     return (
-      <button type="button" class={cls} onClick={onClick} disabled={disabled} aria-pressed={selected} aria-label={tileName(tile)}>
+      <button type="button" class={cls} onClick={onClick} disabled={disabled} aria-pressed={selected} aria-label={label ?? tileName(tile)}>
         {face}
       </button>
     );
   }
-  return <span class={cls} role="img" aria-label={name}>{face}</span>;
+  return <span class={cls} role="img" aria-label={label ?? name}>{face}</span>;
 }
 
 /** A set in words: "red 3–6", "black, red and blue 7s", "black and red 13s with a joker". */

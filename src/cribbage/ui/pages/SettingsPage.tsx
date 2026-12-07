@@ -4,6 +4,7 @@ import { removeKey } from '../../../app/storage.ts';
 import { STORAGE_KEYS } from '../../../rummikub/play/session.ts';
 import { TRAINER_KEY } from '../../../rummikub/trainer/drills.ts';
 import { RummikubLevelPicker } from '../../../rummikub/ui/components/LevelPicker.tsx';
+import { RummikubRulesControls } from '../../../rummikub/ui/components/RulesControls.tsx';
 import { Check, Segmented } from '../components/controls.tsx';
 import { LevelPicker, ThemePicker } from '../components/pickers.tsx';
 
@@ -64,6 +65,11 @@ export function SettingsPage() {
       </section>
 
       <section class="panel stack tight">
+        <h2>Rummikub table rules</h2>
+        <RummikubRulesControls />
+      </section>
+
+      <section class="panel stack tight">
         <h2>Saved data</h2>
         <p class="small muted">Everything is stored in this browser only.</p>
         <div class="row">
@@ -73,6 +79,7 @@ export function SettingsPage() {
           <button type="button" class="btn small" onClick={() => reset('the score tracker', ['tracker'])}>Reset tracker</button>
           <button type="button" class="btn small" onClick={() => reset('your saved Rummikub game', [STORAGE_KEYS.session])}>Forget Rummikub game</button>
           <button type="button" class="btn small" onClick={() => reset('your Rummikub records', [STORAGE_KEYS.records])}>Reset Rummikub records</button>
+          <button type="button" class="btn small" onClick={() => reset('the Rummikub running score', [STORAGE_KEYS.running])}>Reset Rummikub running score</button>
           <button type="button" class="btn small" onClick={() => reset('Rummikub trainer statistics', [TRAINER_KEY])}>Reset Rummikub trainer</button>
           <button type="button" class="btn small" onClick={() => reset('the Rummikub rack and table you entered', ['rummikub:assist'])}>Clear “Find my move”</button>
           <button type="button" class="btn small danger" onClick={() => {

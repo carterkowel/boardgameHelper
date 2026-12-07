@@ -1,17 +1,17 @@
 import { useMemo } from 'preact/hooks';
 import { AssistIcon, ChevronIcon, LearnIcon, RulesIcon, TilesIcon, TrainIcon } from '../../../app/icons.tsx';
 import { href } from '../../../app/router.ts';
-import { MELD_POINTS } from '../../solver/meld.ts';
+import { useSettings } from '../../../app/settings.ts';
 import { HUMAN, levelInfo, loadSession, replay } from '../../play/session.ts';
 import { TableSets } from '../components/Tiles.tsx';
 import { parseTiles } from '../../core/tiles.ts';
 
 const LINKS = [
-  { path: '/rummikub/assist', icon: AssistIcon, title: 'Find my move', text: 'Enter your rack and the table. See whether you can meld, and the play that gets the most tiles down, step by step.' },
+  { path: '/rummikub/assist', icon: AssistIcon, title: 'Find my move', text: 'Enter or scan your rack and the table. See whether you can meld, and the play that gets the most tiles down, step by step.' },
   { path: '/rummikub/play', icon: TilesIcon, title: 'Play the computer', text: '2 to 4 players and three skill levels, with hints.' },
   { path: '/rummikub/train', icon: TrainIcon, title: 'Trainer', text: 'Can you meld? How many tiles can you get down?' },
   { path: '/rummikub/learn', icon: LearnIcon, title: 'Strategy & statistics', text: 'When to hold tiles back, what jokers are worth, and more, from simulated games.' },
-  { path: '/rummikub/rules', icon: RulesIcon, title: 'Rules used', text: `Sets, the ${MELD_POINTS}-point initial meld, rearranging and jokers.` },
+  { path: '/rummikub/rules', icon: RulesIcon, title: 'Rules used', text: 'Sets, the initial meld, rearranging and jokers, and the table rules you can change.' },
 ];
 
 const SAMPLE = (() => {
@@ -20,6 +20,7 @@ const SAMPLE = (() => {
 })();
 
 export function RummikubHomePage() {
+  const [settings] = useSettings();
   const game = useMemo(() => {
     const session = loadSession();
     if (!session) return null;
@@ -52,7 +53,7 @@ export function RummikubHomePage() {
         ))}
       </nav>
       <p class="tiny muted center">
-        2 to 4 players. Initial meld {MELD_POINTS} from your own tiles. Scoring optional (off by default).
+        2 to 4 players. Initial meld {settings.rummikubMeldPoints} from your own tiles. Scoring optional (off by default).
       </p>
     </div>
   );

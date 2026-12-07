@@ -1,23 +1,27 @@
 // Rummikub trainer: quick challenges with instant feedback.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { AssistIcon, ChevronIcon, TilesIcon } from '../../../app/icons.tsx';
+import { AssistIcon, ChevronIcon, SlowIcon, TilesIcon } from '../../../app/icons.tsx';
 import { href } from '../../../app/router.ts';
-import { useSettings } from '../../../app/settings.ts';
+import { rummikubRules, useSettings } from '../../../app/settings.ts';
 import { createRng, randomSeed } from '../../../cribbage/core/rng.ts';
 import { Segmented, percent } from '../../../cribbage/ui/components/controls.tsx';
+import { STRATEGIES } from '../../ai/bots.ts';
 import type { Tile } from '../../core/tiles.ts';
-import { MELD_POINTS } from '../../solver/meld.ts';
+import { listTiles } from '../../play/session.ts';
 import {
   type Challenge, type DrillKind, type DrillStats, type MeldChallenge, type MostChallenge, type MostGrade, gradeMost,
   loadTrainerStats, meldChallenge, mostChallenge, recordAttempt,
 } from '../../trainer/drills.ts';
+import { type SlowAnswer, type SlowChallenge, bestAnswer, slowChallenge } from '../../trainer/slowDrill.ts';
+import { pct } from '../components/StrategyNote.tsx';
 import { PlanView } from '../components/PlanView.tsx';
 import { RackView, SORT_OPTIONS, SetView, TableSets } from '../components/Tiles.tsx';
 
 const DRILLS = [
-  { kind: 'meld' as const, path: '/rummikub/train/meld', icon: TilesIcon, title: 'Can you meld?', text: `A fresh rack of 14. Can you make your ${MELD_POINTS}-point initial meld?` },
+  { kind: 'meld' as const, path: '/rummikub/train/meld', icon: TilesIcon, title: 'Can you meld?', text: 'A fresh rack of 14. Can you make your initial meld?' },
   { kind: 'most' as const, path: '/rummikub/train/most', icon: AssistIcon, title: 'Play the most', text: 'A real table from a computer game. Which tiles can you get down?' },
+  { kind: 'slow' as const, path: '/rummikub/train/slow', icon: SlowIcon, title: 'Play it slow?', text: 'You could get several tiles down. Play them all, or hold some back? Checked by playing the game out.' },
 ];
 
 function summary(s: DrillStats): string {
@@ -48,21 +52,37 @@ export function TrainerPage() {
 }
 
 export function DrillPage({ kind }: { kind: DrillKind }) {
+  const [settings] = useSettings();
+  const rules = rummikubRules(settings);
   const [stats, setStats] = useState(loadTrainerStats);
   const [seed, setSeed] = useState(randomSeed);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [missing, setMissing] = useState(false);
 
   useEffect(() => {
     setChallenge(null);
+    let cancelled = false;
     // Let the page paint first: playing a game up to a good position takes a moment on a phone.
     const timer = window.setTimeout(() => {
       const rng = createRng(seed);
-      const ch = kind === 'meld' ? meldChallenge(rng) : mostChallenge(rng);
+      if (kind === 'slow') {
+        // The positions are a few dozen kilobytes, so they load only when this drill opens.
+        void import('../../data/slowPositions.ts').then(({ SLOW_POSITIONS }) => {
+          if (cancelled) return;
+          if (SLOW_POSITIONS.length === 0) setMissing(true);
+          else setChallenge(slowChallenge(rng, SLOW_POSITIONS, settings.rummikubPlayers));
+        });
+        return;
+      }
+      const ch = kind === 'meld' ? meldChallenge(rng, rules.meldPoints) : mostChallenge(rng, rules);
       if (ch) setChallenge(ch);
       else setSeed(randomSeed()); // that game had no good position (rare): try another
     }, 30);
-    return () => window.clearTimeout(timer);
-  }, [kind, seed]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [kind, seed, rules.meldPoints, rules.playAfterMeld, rules.freeJokers]);
 
   const onGraded = (right: boolean) => setStats(recordAttempt(stats, kind, right));
   const onNext = () => {
@@ -72,9 +92,11 @@ export function DrillPage({ kind }: { kind: DrillKind }) {
   };
   const s = stats[kind];
 
-  let body: ComponentChildren = <p class="muted center">{kind === 'most' ? 'Setting up a table…' : 'Dealing…'}</p>;
+  let body: ComponentChildren = <p class="muted center">{kind === 'meld' ? 'Dealing…' : 'Setting up a table…'}</p>;
+  if (missing) body = <p class="notice warn">The positions for this drill haven’t been generated yet (run <code>npm run build:rummikub-drill</code>).</p>;
   if (challenge?.kind === 'meld') body = <MeldDrill key={seed} ch={challenge} onGraded={onGraded} onNext={onNext} />;
   if (challenge?.kind === 'most') body = <MostDrill key={seed} ch={challenge} onGraded={onGraded} onNext={onNext} />;
+  if (challenge?.kind === 'slow') body = <SlowDrill key={seed} ch={challenge} onGraded={onGraded} onNext={onNext} />;
 
   return (
     <div class="stack">
@@ -124,7 +146,7 @@ function MeldDrill({ ch, onGraded, onNext }: DrillProps<MeldChallenge>) {
         <SortToggle />
       </div>
       <RackView tiles={ch.rack} sort={settings.rummikubSort} />
-      <p>Can you make your initial meld: sets from these tiles worth at least {MELD_POINTS} points?</p>
+      <p>Can you make your initial meld: sets from these tiles worth at least {ch.meldPoints} points?</p>
       {answer === null ? (
         <div class="grid-2">
           <button type="button" class="btn primary" onClick={() => answerWith(true)}>Yes, I can meld</button>
@@ -191,6 +213,7 @@ function MostDrill({ ch, onGraded, onNext }: DrillProps<MostChallenge>) {
           <>
             <p class="small" style={{ margin: 0 }}>
               You’ve made your initial meld. Select every tile you can get onto the table this turn, rearranging the table as needed.
+              {state.rules.freeJokers ? '' : ' A joker on the table only comes free when you swap in the tile it stands for.'}
             </p>
             <div class="grid-2">
               <button type="button" class="btn primary" disabled={selected.length === 0} onClick={() => submit(selected)}>
@@ -214,6 +237,68 @@ function MostDrill({ ch, onGraded, onNext }: DrillProps<MostChallenge>) {
         )}
       </section>
       <p class="tiny muted">A position from a {state.rules.players}-player game between computer players.</p>
+    </div>
+  );
+}
+
+function SlowDrill({ ch, onGraded, onNext }: DrillProps<SlowChallenge>) {
+  const [settings] = useSettings();
+  const [answer, setAnswer] = useState<SlowAnswer | null>(null);
+  const { position: p, state } = ch;
+  const all = ch.most.played.length;
+  const best = bestAnswer(p);
+  const slowName = STRATEGIES.find((s) => s.key === p.slow)?.name.toLowerCase() ?? p.slow;
+  const slowLabel = ch.slow ? `Play only your ${listTiles(ch.slow.played)}` : 'Hold it all back and draw';
+  const choose = (a: SlowAnswer) => {
+    setAnswer(a);
+    onGraded(a === best);
+  };
+  return (
+    <div class="stack">
+      <div class="table rk-table">
+        <div class="rk-meta">
+          <span>{p.players} players · {p.pool} in the pool</span>
+          <span>The others have {p.others.join(', ')} tiles</span>
+        </div>
+        <TableSets sets={state.table} size="sm" />
+      </div>
+      <section class="panel stack tight">
+        <div class="row between">
+          <h2 style={{ margin: 0 }}>Your rack</h2>
+          <SortToggle />
+        </div>
+        <RackView tiles={state.racks[0]} sort={settings.rummikubSort} />
+        {answer === null ? (
+          <>
+            <p class="small" style={{ margin: 0 }}>
+              You’ve made your initial meld and can get {all} tiles down this turn. Play them all, or play it slow?
+            </p>
+            <div class="stack tight">
+              <button type="button" class="btn" onClick={() => choose('most')}>Play all {all}</button>
+              <button type="button" class="btn" onClick={() => choose('slow')}>{slowLabel}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <Verdict right={answer === best}>
+              {best === 'slow' ? 'Playing it slow won more often here.' : `Playing all ${all} won more often here.`}
+            </Verdict>
+            <p class="small" style={{ margin: 0 }}>
+              The rest of this game was played out {p.playouts.toLocaleString('en-US')} times each way, with the tiles you can’t see shuffled every time.
+              You won <strong>{pct(p.slowWinRate)}</strong> of them playing it slow and <strong>{pct(p.mostWinRate)}</strong> playing all {all}.
+            </p>
+            <h3 style={{ margin: '4px 0 0' }}>{ch.slow ? `Playing it slow: ${ch.slow.played.length === 1 ? '1 tile' : `${ch.slow.played.length} tiles`}` : 'Playing it slow: draw'}</h3>
+            {ch.slow ? <PlanView explanation={ch.slow} table={false} /> : <p class="small">Keep everything and draw a tile.</p>}
+            <h3 style={{ margin: '4px 0 0' }}>Playing all {all}</h3>
+            <PlanView explanation={ch.most} table={false} />
+            <button type="button" class="btn primary" onClick={onNext}>Next position</button>
+          </>
+        )}
+      </section>
+      <p class="tiny muted">
+        A position from a {p.players}-player game between computer players that play the most they can. In every playout you then played {slowName}, they played the most,
+        and the house rules applied.
+      </p>
     </div>
   );
 }

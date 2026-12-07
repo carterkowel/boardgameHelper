@@ -7,10 +7,24 @@ import { type TableSet, displayOrder, shapeOf } from '../core/sets.ts';
 import { type Color, type Tile, KINDS, colorOfKind, countsOf, numberOfKind } from '../core/tiles.ts';
 import { arrange } from '../solver/arrange.ts';
 import { findMeld } from '../solver/meld.ts';
-import { type Play, bestPlay } from '../solver/play.ts';
 import { playedTable } from '../solver/realize.ts';
+import { type RulesPlay, type WeightOptions, bestPlayUnder, realizeUnder } from '../solver/rules.ts';
 
-export type StrategyKey = 'most' | 'keepJokers' | 'holdBack' | 'oneAtATime' | 'smallMeld' | 'simple' | 'patient' | 'steady';
+export type StrategyKey =
+  | 'most' | 'keepJokers' | 'holdBack' | 'oneAtATime' | 'smallMeld' | 'simple' | 'patient' | 'steady' | 'patientRace' | 'steadyRace';
+
+/**
+ * The racing strategies play the most they can once another player is down to this many tiles or fewer.
+ * Racing never helped in testing: switching at 2 to 6 tiles all won less than holding back the whole game,
+ * and the sooner the switch, the worse (docs/rummikub-rules.md, section 8). 2 is the least harmful.
+ */
+export const RACE_AT = 2;
+
+/** Settings for experiments with the strategies. */
+export interface StrategyTuning {
+  /** Overrides RACE_AT. */
+  readonly raceAt?: number;
+}
 
 export interface StrategyInfo {
   readonly key: StrategyKey;
@@ -34,6 +48,16 @@ export const STRATEGIES: readonly StrategyInfo[] = [
     key: 'steady',
     name: 'Slow and steady',
     description: 'A small initial meld, then a single tile a turn whenever one fits (rearranging if it must), so it rarely has to draw. Keeps its jokers.',
+  },
+  {
+    key: 'patientRace',
+    name: 'Patient, then race',
+    description: `Patient until another player is down to ${RACE_AT} tiles or fewer, then plays the most it can every turn.`,
+  },
+  {
+    key: 'steadyRace',
+    name: 'Slow, then race',
+    description: `Slow and steady until another player is down to ${RACE_AT} tiles or fewer, then plays the most it can every turn.`,
   },
 ];
 
@@ -80,8 +104,8 @@ export function withAdd(table: readonly TableSet[], add: SimpleAdd): TableSet[] 
 
 // ---------------------------------------------------------------------------------------------------------
 
-function toMove(state: GameState, play: Play): Move {
-  const { table, meld } = playedTable(state.table, state.racks[state.turn], play);
+function toMove(state: GameState, play: RulesPlay): Move {
+  const { table, meld } = realizeUnder(play, state.table);
   return { type: 'play', table, meld: meld ?? undefined };
 }
 
@@ -108,6 +132,7 @@ function simpleMove(state: GameState): Move {
     const most = findMeld(countsOf(rack), 'most', state.rules.meldPoints);
     if (!most) return DRAW;
     meld = putDown(most.arrangement.sets);
+    if (!state.rules.playAfterMeld) return { type: 'play', table, meld };
   } else {
     const sets = arrange({ forced: new Uint8Array(KINDS + 1), optional: countsOf(rack) });
     if (sets) putDown(sets.sets);
@@ -132,23 +157,26 @@ function smallMeld(state: GameState): Move {
 }
 
 /** The move a strategy makes for the player whose turn it is. */
-export function chooseMove(state: GameState, strategy: StrategyKey): Move {
+export function chooseMove(state: GameState, strategy: StrategyKey, tuning: StrategyTuning = {}): Move {
   if (strategy === 'simple') return simpleMove(state);
   const player = state.turn;
   const rackTiles = state.racks[player];
-  const table = countsOf(state.table.flat());
-  const rack = countsOf(rackTiles);
   const melded = state.melded[player];
-  const meldPoints = state.rules.meldPoints;
-  const most = bestPlay(table, rack, { melded, meldPoints });
+  const best = (rack: readonly Tile[], options?: WeightOptions) => bestPlayUnder(state.table, rack, melded, state.rules, options);
+  const most = best(rackTiles);
   if (!most) return DRAW;
   // Going out wins, whatever the strategy.
   if (most.playedCount === rackTiles.length || strategy === 'most') return toMove(state, most);
+  if (strategy === 'patientRace' || strategy === 'steadyRace') {
+    const raceAt = tuning.raceAt ?? RACE_AT;
+    if (state.racks.some((r, p) => p !== player && r.length <= raceAt)) return toMove(state, most);
+    strategy = strategy === 'patientRace' ? 'patient' : 'steady';
+  }
 
   switch (strategy) {
     case 'keepJokers': {
       if (!rackTiles.some((t) => t.joker)) return toMove(state, most);
-      const play = bestPlay(table, rack, { melded, meldPoints, jokerWeight: -1.5 });
+      const play = best(rackTiles, { jokerWeight: -1.5 });
       return play ? toMove(state, play) : DRAW;
     }
     case 'smallMeld':
@@ -163,17 +191,17 @@ export function chooseMove(state: GameState, strategy: StrategyKey): Move {
       if (strategy === 'steady') {
         if (single) return single;
         // Any one real tile that fits, rearranging if need be.
-        const kinds = [...new Set(rackTiles.filter((t) => !t.joker).map((t) => t.kind))];
-        for (const kind of kinds) {
-          const one = new Uint8Array(KINDS + 1);
-          one[kind] = 1;
-          const play = bestPlay(table, one, { melded });
+        const seen = new Set<number>();
+        for (const tile of rackTiles) {
+          if (tile.joker || seen.has(tile.kind)) continue;
+          seen.add(tile.kind);
+          const play = best([tile]);
           if (play) return toMove(state, play);
         }
       }
       const easy = new Set(adds.map((a) => a.tile.kind));
       const weights = Array.from({ length: KINDS }, (_, k) => (easy.has(k) ? -0.01 : 1));
-      const play = bestPlay(table, rack, { melded, meldPoints, weights, jokerWeight });
+      const play = best(rackTiles, { weights, jokerWeight });
       return play ? toMove(state, play) : single ?? DRAW;
     }
     case 'holdBack':
@@ -187,7 +215,7 @@ export function chooseMove(state: GameState, strategy: StrategyKey): Move {
       // Hold back: easy tiles count for almost nothing, so they're only played where they let other tiles down.
       const easy = new Set(adds.map((a) => a.tile.kind));
       const weights = Array.from({ length: KINDS }, (_, k) => (easy.has(k) ? -0.01 : 1));
-      const play = bestPlay(table, rack, { melded, meldPoints, weights });
+      const play = best(rackTiles, { weights });
       return play ? toMove(state, play) : single;
     }
   }

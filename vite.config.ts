@@ -14,6 +14,14 @@ const scanFileBytes = {
   gpuWasm: bytes(require.resolve('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm')),
 };
 
+// The same for the tile scanner, which shares the runtime files.
+const tileScanBytes = {
+  finder: bytes(fileURLToPath(new URL('./src/rummikub/vision/model/tile-finder-w8.onnx', import.meta.url))),
+  reader: bytes(fileURLToPath(new URL('./src/rummikub/vision/model/tile-reader.onnx', import.meta.url))),
+  cpuWasm: scanFileBytes.cpuWasm,
+  gpuWasm: scanFileBytes.gpuWasm,
+};
+
 export default defineConfig(({ mode }) => ({
   // Relative asset paths so the built site works from any folder (e.g. GitHub Pages).
   base: './',
@@ -22,8 +30,9 @@ export default defineConfig(({ mode }) => ({
   },
   define: {
     __SCAN_FILE_BYTES__: JSON.stringify(scanFileBytes),
+    __TILE_SCAN_BYTES__: JSON.stringify(tileScanBytes),
   },
-  // The card reader's background thread is an ES module (ONNX Runtime needs import.meta).
+  // The scanners' background threads are ES modules (ONNX Runtime needs import.meta).
   worker: {
     format: 'es',
   },

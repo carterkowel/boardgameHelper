@@ -71,7 +71,7 @@ describe('a game of Rummikub', () => {
   });
 
   it('ends when a player empties their rack, and keeps score if asked', () => {
-    const base = newGame({ players: 2, meldPoints: 30, scoring: true }, 5);
+    const base = newGame({ ...DEFAULT_RULES, players: 2, scoring: true }, 5);
     const taken = new Set<Tile>();
     const set = parseTiles('B4 B5 B6', taken);
     const [b7] = parseTiles('B7', taken);

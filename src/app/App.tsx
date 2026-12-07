@@ -59,6 +59,7 @@ const ROUTES: Readonly<Record<string, RouteDef>> = {
   '/rummikub/train': { title: 'Trainer', game: 'rummikub', tab: 'train', render: () => <RummikubTrainerPage /> },
   '/rummikub/train/meld': { title: 'Can you meld?', game: 'rummikub', tab: 'train', back: '/rummikub/train', render: () => <RummikubDrillPage kind="meld" /> },
   '/rummikub/train/most': { title: 'Play the most', game: 'rummikub', tab: 'train', back: '/rummikub/train', render: () => <RummikubDrillPage kind="most" /> },
+  '/rummikub/train/slow': { title: 'Play it slow?', game: 'rummikub', tab: 'train', back: '/rummikub/train', render: () => <RummikubDrillPage kind="slow" /> },
   '/rummikub/learn': { title: 'Strategy & statistics', game: 'rummikub', tab: 'learn', render: () => <RummikubLearnPage /> },
   '/rummikub/rules': { title: 'Rules', game: 'rummikub', tab: 'home', back: '/rummikub', render: () => <RummikubRulesPage /> },
 };

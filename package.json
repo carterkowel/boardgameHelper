@@ -13,7 +13,8 @@
     "test:exhaustive": "vitest run --mode exhaustive src/cribbage/core/scoring.exhaustive.test.ts",
     "build:tables": "node scripts/build-tables.ts && node scripts/build-distributions.ts",
     "build:stats": "node scripts/simulate-stats.ts",
-    "build:rummikub-stats": "node scripts/simulate-rummikub.ts"
+    "build:rummikub-stats": "node scripts/simulate-rummikub.ts",
+    "build:rummikub-drill": "node scripts/build-slow-drill.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

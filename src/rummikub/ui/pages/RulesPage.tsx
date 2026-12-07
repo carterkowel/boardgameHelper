@@ -1,22 +1,42 @@
-// The Rummikub rules the helper uses, in short. The full version is docs/rummikub-rules.md.
+// The Rummikub rules the helper uses, in short, with the table rules you can change. The full version is
+// docs/rummikub-rules.md.
+import { useSettings } from '../../../app/settings.ts';
 import { parseTiles } from '../../core/tiles.ts';
-import { MELD_POINTS } from '../../solver/meld.ts';
+import { holdBackOpponents, oneIn, tableFacts } from '../../data/stats.ts';
+import { RummikubRulesControls } from '../components/RulesControls.tsx';
 import { SetView } from '../components/Tiles.tsx';
 
 const example = (text: string) => <SetView set={parseTiles(text)} size="xs" />;
+/** A small chance in words: “about 1 game in 1,200”, or “no games”. */
+const rarely = (p: number) => (p > 0 ? `about ${oneIn(p).replace('1 in', '1 game in')}` : 'no games');
 
 export function RulesPage() {
+  const [settings] = useSettings();
+  const points = settings.rummikubMeldPoints;
+  const playOn = settings.rummikubPlayAfterMeld;
+  const free = settings.rummikubFreeJokers;
+  const four = tableFacts(4);
+  const slowKey = holdBackOpponents(4);
+  const fourSlow = slowKey ? tableFacts(4, slowKey) : undefined;
   return (
     <div class="stack">
       <section class="panel stack tight">
         <h2>At a glance</h2>
         <ul class="tight-list small">
           <li>2 to 4 players, 14 tiles each. The rest stay face down as the pool.</li>
-          <li>Your first play, the <strong>initial meld</strong>, is sets from your own rack worth at least <strong>{MELD_POINTS} points</strong>.</li>
-          <li>After that you may add to and <strong>rearrange the whole table</strong>, on the same turn as your meld too.</li>
+          <li>Your first play, the <strong>initial meld</strong>, is sets from your own rack worth at least <strong>{points} points</strong>.</li>
+          <li>
+            After that you may add to and <strong>rearrange the whole table</strong>
+            {playOn ? ', on the same turn as your meld too.' : ', from your next turn on.'}
+          </li>
           <li>If you can’t play, or choose not to, you draw a tile.</li>
           <li>The first player to empty their rack wins. Scoring is optional and off by default.</li>
         </ul>
+      </section>
+
+      <section class="panel stack tight">
+        <h2>Your table rules</h2>
+        <RummikubRulesControls />
       </section>
 
       <section class="panel stack tight">
@@ -32,9 +52,9 @@ export function RulesPage() {
       <section class="panel stack tight">
         <h2>The initial meld</h2>
         <ul class="tight-list small">
-          <li>One or more new sets made only from your rack, adding up to at least {MELD_POINTS}. A joker counts as the number it stands for.</li>
+          <li>One or more new sets made only from your rack, adding up to at least {points}. A joker counts as the number it stands for.</li>
           <li>It must stand on its own: no table tiles in it. {example('K10 K11 K12')} is 33 points.</li>
-          <li>Once it’s down you may carry on in the same turn: add tiles and rearrange the table.</li>
+          <li>{playOn ? 'Once it’s down you may carry on in the same turn: add tiles and rearrange the table.' : 'The meld is your whole turn: you can add to the table from your next turn.'}</li>
         </ul>
       </section>
 
@@ -51,11 +71,19 @@ export function RulesPage() {
 
       <section class="panel stack tight">
         <h2>Jokers on the table</h2>
-        <ul class="tight-list small">
-          <li>A joker on the table is part of the table: when you rearrange you can move it into any set, as long as every set is valid at the end.</li>
-          <li>So a joker that isn’t needed where it is, like the one on {example('K3 K4 K5 J')}, is free to use elsewhere.</li>
-          <li>It can never go back to your rack to keep for later.</li>
-        </ul>
+        {free ? (
+          <ul class="tight-list small">
+            <li>A joker on the table is part of the table: when you rearrange you can move it into any set, as long as every set is valid at the end.</li>
+            <li>So a joker that isn’t needed where it is, like the one on {example('K3 K4 K5 J')}, is free to use elsewhere.</li>
+            <li>It can never go back to your rack to keep for later.</li>
+          </ul>
+        ) : (
+          <ul class="tight-list small">
+            <li>A joker on the table stays the tile it stands for. Sets with a joker can still be added to and split, as long as the joker keeps standing for the same tile.</li>
+            <li>To free it, swap in that tile from your rack: on {example('K3 K4 K5 J')}, a black 6 (or a black 2) takes the joker’s place.</li>
+            <li>The freed joker must go back on the table that same turn. It can never go to your rack.</li>
+          </ul>
+        )}
       </section>
 
       <section class="panel stack tight">
@@ -63,6 +91,13 @@ export function RulesPage() {
         <ul class="tight-list small">
           <li>The first to empty their rack wins.</li>
           <li>If the pool runs out, players who can’t play pass. When everyone has passed in a row, the lowest rack total wins (a joker counts 30), then the fewest tiles.</li>
+          {four?.poolOutRate !== undefined ? (
+            <li>
+              It can happen, but it’s rare. In simulated 4-player games where everyone played the most they could, the pool ran out in {rarely(four.poolOutRate)}
+              {fourSlow?.poolOutRate !== undefined ? ` (${rarely(fourSlow.poolOutRate)} when everyone held back)` : ''}, and {rarely(four.blockedRate)} ended with
+              nobody able to go out. More on the Learn page.
+            </li>
+          ) : null}
           <li>With scoring on, the others lose what’s left on their racks and the winner gains it all.</li>
         </ul>
       </section>

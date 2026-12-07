@@ -1912,3 +1912,65 @@ button.rtile {
   border-radius: 10px;
   background: var(--accent-soft);
 }
+
+/* ---------- tile scanner ---------- */
+.scan-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 46dvh;
+  border-radius: 10px;
+  background: #000;
+}
+.scan-set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scan-set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 3px;
+  padding: 6px 4px 4px;
+  border-radius: 7px;
+  background: var(--surface-2);
+}
+.scan-tile {
+  position: relative;
+  display: inline-flex;
+}
+/* A tile to check: a yellow badge with a question mark. Too many of a tile: a red one. */
+.scan-tile.check::after,
+.scan-tile.trouble::after {
+  content: '?';
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffd54a;
+  color: #3a2c00;
+  font-size: 0.65rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+.scan-tile.trouble::after {
+  content: '!';
+  background: #e0453a;
+  color: #fff;
+}
+.scan-bad {
+  color: var(--danger);
+  font-weight: 650;
+}
+.scan-crop {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  background: #777;
+}

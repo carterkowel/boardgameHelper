@@ -9,6 +9,7 @@ import cpuWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { detectionsFromOutput, rgbaToTensor } from './detect.ts';
 import modelUrl from './model/cards-gen3-w8.onnx?url';
 import type { FromReader, ToReader } from './readerMessages.ts';
+import { download, hasWebGpu } from '../../shared/vision/runtime.ts';
 import { type Backend, INPUT_SIZE, sessionOptions } from './session.ts';
 
 declare const __SCAN_FILE_BYTES__: { readonly model: number; readonly cpuWasm: number; readonly gpuWasm: number };
@@ -30,39 +31,6 @@ interface Loaded {
 }
 
 let loading: Promise<Loaded> | null = null;
-
-/** Download a file, reporting bytes as they arrive. */
-async function download(url: string, onBytes: (bytes: number) => void): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`Download failed (${response.status})`);
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    length += value.length;
-    onBytes(value.length);
-  }
-  const out = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
-async function hasWebGpu(): Promise<boolean> {
-  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-  if (!gpu) return false;
-  try {
-    return (await gpu.requestAdapter()) != null;
-  } catch {
-    return false;
-  }
-}
 
 async function startSession(backend: Backend, model: Uint8Array, wasm: Uint8Array): Promise<Loaded> {
   const ort = backend === 'webgpu' ? await import('onnxruntime-web/webgpu') : await import('onnxruntime-web/wasm');

@@ -23,6 +23,12 @@ export interface Settings {
   readonly rummikubScoring: boolean;
   readonly rummikubHints: boolean;
   readonly rummikubSort: TileSort;
+  /** Rummikub table rules: points the initial meld needs. */
+  readonly rummikubMeldPoints: number;
+  /** Rummikub: whether you may go on playing on the turn of your initial meld. */
+  readonly rummikubPlayAfterMeld: boolean;
+  /** Rummikub: whether jokers on the table move freely (off: only a swap frees one, the official rule). */
+  readonly rummikubFreeJokers: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +43,9 @@ export const DEFAULT_SETTINGS: Settings = {
   rummikubScoring: false,
   rummikubHints: true,
   rummikubSort: 'color',
+  rummikubMeldPoints: 30,
+  rummikubPlayAfterMeld: true,
+  rummikubFreeJokers: true,
 };
 
 const KEY = 'settings';
@@ -76,4 +85,9 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
     };
   }, []);
   return [settings, updateSettings];
+}
+
+/** The Rummikub table rules chosen in the settings. */
+export function rummikubRules(s: Settings): { meldPoints: number; playAfterMeld: boolean; freeJokers: boolean } {
+  return { meldPoints: s.rummikubMeldPoints, playAfterMeld: s.rummikubPlayAfterMeld, freeJokers: s.rummikubFreeJokers };
 }

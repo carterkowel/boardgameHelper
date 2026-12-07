@@ -1,14 +1,15 @@
 // Help with a real game: enter your rack and the table, and see whether you can meld and your best play.
 import { useMemo, useState } from 'preact/hooks';
 import { loadJson, saveJson } from '../../../app/storage.ts';
-import { useSettings } from '../../../app/settings.ts';
+import { rummikubRules, useSettings } from '../../../app/settings.ts';
 import { Check, Segmented, Sheet } from '../../../cribbage/ui/components/controls.tsx';
 import { type TableSet, displayOrder, isValidSet } from '../../core/sets.ts';
 import { type Tile, JOKER_INDEX, TILES, countsOf } from '../../core/tiles.ts';
 import type { Arrangement } from '../../solver/arrange.ts';
-import { MELD_POINTS, meldOptions } from '../../solver/meld.ts';
+import { meldOptions } from '../../solver/meld.ts';
 import { hintFor, positionOf } from '../../play/session.ts';
 import { PlanView } from '../components/PlanView.tsx';
+import { ScanTilesButton } from '../components/ScanTiles.tsx';
 import { SlowPlayView } from '../components/StrategyNote.tsx';
 import { TilePicker } from '../components/TilePicker.tsx';
 import { RackView, SORT_OPTIONS, SetView, TileView, setName } from '../components/Tiles.tsx';
@@ -74,6 +75,7 @@ export function AssistPage() {
           empty="No tiles yet." label="Your rack (tap a tile to remove it)" />
         <div class="row">
           <button type="button" class="btn small primary" onClick={() => setEditing({ what: 'rack' })}>Add tiles</button>
+          <ScanTilesButton mode="rack" rack={rack} table={table} onUse={setRack} />
           {rack.length ? <span class="tiny muted">Tap a tile to remove it.</span> : null}
         </div>
       </section>
@@ -92,6 +94,7 @@ export function AssistPage() {
         </div>
         <div class="row">
           <button type="button" class="btn small primary" onClick={() => setEditing({ what: 'set', index: null })}>Add a set</button>
+          <ScanTilesButton mode="table" rack={rack} table={table} onUse={setTable} />
           {table.length ? (
             <button type="button" class="btn small" onClick={() => {
               if (window.confirm('Clear the table? Your rack stays.')) setTable([]);
@@ -102,7 +105,7 @@ export function AssistPage() {
 
       <section class="panel stack tight">
         <Check checked={saved.melded} onChange={(melded) => save({ melded })} label="I’ve made my initial meld"
-          hint={`Before it, your first play has to be sets from your own rack worth ${MELD_POINTS} points.`} />
+          hint={`Before it, your first play has to be sets from your own rack worth ${settings.rummikubMeldPoints} points.`} />
         <div class="row">
           <span class="small">Players</span>
           <Segmented label="Players" value={String(saved.players)} onChange={(v) => save({ players: Number(v) })}
@@ -212,10 +215,12 @@ function Results({ rack, table, melded, players, onPlayed, onDrew }: {
   rack: readonly Tile[]; table: readonly TableSet[]; melded: boolean; players: number;
   onPlayed: (after: readonly TableSet[]) => void; onDrew: () => void;
 }) {
+  const [settings] = useSettings();
+  const rules = rummikubRules(settings);
   const result = useMemo(() => {
-    const meld = melded ? null : meldOptions(countsOf(rack));
-    return { meld, hint: hintFor(positionOf(rack, table, melded, players)) };
-  }, [rack, table, melded, players]);
+    const meld = melded ? null : meldOptions(countsOf(rack), rules.meldPoints);
+    return { meld, hint: hintFor(positionOf(rack, table, melded, players, rules)) };
+  }, [rack, table, melded, players, rules.meldPoints, rules.playAfterMeld, rules.freeJokers]);
   const { meld, hint } = result;
   const { explanation } = hint;
   const n = explanation?.played.length ?? 0;
@@ -228,7 +233,7 @@ function Results({ rack, table, melded, players, onPlayed, onDrew }: {
           <h2>Can you make your initial meld?</h2>
           {meld.canMeld ? (
             <>
-              <p class="notice good small">Yes. Your own sets can add up to {meld.bestPoints} points (you need {MELD_POINTS}).</p>
+              <p class="notice good small">Yes. Your own sets can add up to {meld.bestPoints} points (you need {rules.meldPoints}).</p>
               {meld.fewest ? (
                 <div>
                   <p class="small" style={{ margin: '0 0 4px' }}>
@@ -246,7 +251,7 @@ function Results({ rack, table, melded, players, onPlayed, onDrew }: {
             </>
           ) : (
             <p class="notice warn small">
-              Not yet. The most your own sets add up to is {meld.bestPoints} point{meld.bestPoints === 1 ? '' : 's'}, and you need {MELD_POINTS}. Draw a tile.
+              Not yet. The most your own sets add up to is {meld.bestPoints} point{meld.bestPoints === 1 ? '' : 's'}, and you need {rules.meldPoints}. Draw a tile.
             </p>
           )}
         </section>

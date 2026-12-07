@@ -2,15 +2,15 @@
 // Replaying the moves rebuilds the exact game, so a game survives closing the browser.
 import { loadJson, removeKey, saveJson } from '../../app/storage.ts';
 import { type StrategyKey, chooseMove } from '../ai/bots.ts';
-import { type GameState, type Move, type PlayMove, applyMove, newGame } from '../core/game.ts';
+import { type GameState, HOUSE_RULES, type Move, type PlayMove, type TableRules, applyMove, newGame } from '../core/game.ts';
 import { type TableSet, displayOrder } from '../core/sets.ts';
 import { type Counts, type Tile, KINDS, TILES, countsOf } from '../core/tiles.ts';
 import { arrange } from '../solver/arrange.ts';
-import { type Explanation, explainPlay } from '../solver/explain.ts';
-import { RUMMIKUB_STATS } from '../data/simulationStats.ts';
-import { MELD_POINTS, bestMeldPoints, findMeld } from '../solver/meld.ts';
-import { type Play, bestPlay } from '../solver/play.ts';
-import { playedTable } from '../solver/realize.ts';
+import type { Explanation } from '../solver/explain.ts';
+import { strategyRows } from '../data/stats.ts';
+import { type Meld, bestMeldPoints, findMeld } from '../solver/meld.ts';
+import type { Play } from '../solver/play.ts';
+import { type RulesPlay, bestPlayUnder, explainUnder, realizeUnder, variants } from '../solver/rules.ts';
 
 export const HUMAN = 0;
 
@@ -50,7 +50,7 @@ export function levelInfo(level: RummikubLevel): LevelInfo {
 
 /** The strategy that won most often in the simulations with this many players. */
 export function bestStrategy(players: number): StrategyKey {
-  const rows = RUMMIKUB_STATS?.strategies.filter((s) => s.players === players) ?? [];
+  const rows = strategyRows(players);
   if (rows.length === 0) return 'patient';
   return rows.reduce((a, b) => (b.winRate > a.winRate ? b : a)).key as StrategyKey;
 }
@@ -73,6 +73,8 @@ export interface SessionConfig {
   readonly hints: boolean;
   readonly firstPlayer: number;
   readonly startedAt: number;
+  /** The table rules the game is played with (games saved before there was a choice used the house rules). */
+  readonly rules?: TableRules;
 }
 
 export interface Session {
@@ -83,8 +85,8 @@ export interface Session {
   readonly recorded?: boolean;
 }
 
-export function startState(config: Pick<SessionConfig, 'seed' | 'players' | 'scoring' | 'firstPlayer'>): GameState {
-  return newGame({ players: config.players, meldPoints: MELD_POINTS, scoring: config.scoring }, config.seed, config.firstPlayer);
+export function startState(config: Pick<SessionConfig, 'seed' | 'players' | 'scoring' | 'firstPlayer' | 'rules'>): GameState {
+  return newGame({ players: config.players, scoring: config.scoring, ...HOUSE_RULES, ...config.rules }, config.seed, config.firstPlayer);
 }
 
 const ids = (sets: readonly TableSet[]) => sets.map((set) => set.map((t) => t.id));
@@ -151,11 +153,11 @@ const minus = (a: Counts, b: Counts): Counts => a.map((n, k) => n - b[k]);
  * The play explained as steps. If the explanation fails (it shouldn't), the play is still made, shown as
  * the table afterwards without steps.
  */
-export function explained(table: readonly TableSet[], rack: readonly Tile[], play: Play): Explanation {
+export function explained(table: readonly TableSet[], rack: readonly Tile[], rp: RulesPlay): Explanation {
   try {
-    return explainPlay(table, rack, play);
+    return explainUnder(rp, table, rack);
   } catch {
-    const after = playedTable(table, rack, play);
+    const after = realizeUnder(rp, table);
     const fromRack = new Set(after.played);
     return {
       steps: after.meld ? [{ type: 'meld', sets: after.meld }] : [],
@@ -173,17 +175,19 @@ export function listTiles(list: readonly Tile[]): string {
 
 /**
  * Play exactly the selected rack tiles, arranging the table as needed. Before your initial meld, the
- * selected tiles must include sets worth 30 on their own; after it goes down, the rest can join the table.
+ * selected tiles must include sets worth 30 on their own; after it goes down, the rest can join the table
+ * (unless the rules make the meld the whole turn).
  */
 export function humanPlay(state: GameState, selected: readonly Tile[]): HumanPlay {
   if (selected.length === 0) return { ok: false, problem: 'Tap the tiles you want to play first.' };
   const player = state.turn;
-  const meldPoints = state.rules.meldPoints;
+  const { rules } = state;
+  const meldPoints = rules.meldPoints;
   const chosen = countsOf(selected);
-  const table = countsOf(state.table.flat());
-  let meldTiles = NO_TILES;
-  const meld = state.melded[player] ? null : findMeld(chosen, 'most', meldPoints);
-  if (!state.melded[player]) {
+  const melded = state.melded[player];
+  let meld: Meld | null = null;
+  if (!melded) {
+    meld = findMeld(chosen, 'most', meldPoints);
     if (!meld) {
       const points = bestMeldPoints(chosen);
       return {
@@ -193,29 +197,54 @@ export function humanPlay(state: GameState, selected: readonly Tile[]): HumanPla
           : `Your initial meld has to be sets from your own tiles worth ${meldPoints} points. The best these tiles make is ${points}.`,
       };
     }
-    meldTiles = meld.arrangement.placed;
-  }
-  const arrangement = arrange({ forced: plus(table, chosen), optional: NO_TILES });
-  if (!arrangement) {
-    // Which tiles are left over when as many as possible go down.
-    const fit = arrange({ forced: plus(table, meldTiles), optional: minus(chosen, meldTiles) });
-    const left = minus(minus(chosen, meldTiles), fit?.placed ?? NO_TILES);
-    const leftOver: Tile[] = [];
-    const pool = selected.slice();
-    left.forEach((n, k) => {
-      for (let i = 0; i < n; i++) {
-        const at = pool.findIndex((t) => (k === KINDS ? t.joker : !t.joker && t.kind === k));
-        leftOver.push(pool.splice(at, 1)[0]);
+    if (!rules.playAfterMeld) {
+      const extra = selected.length - meld.tiles;
+      const rp = extra === 0 ? bestPlayUnder(state.table, selected, false, rules) : null;
+      if (!rp || rp.playedCount !== selected.length) {
+        return {
+          ok: false,
+          problem: `On the turn of your initial meld you can only put down sets of your own. Keep the other ${extra === 1 ? 'tile' : `${extra} tiles`} for a later turn.`,
+        };
       }
-    });
-    const these = leftOver.length === 1 ? 'doesn’t fit' : 'don’t fit';
-    return {
-      ok: false,
-      problem: `Not all of these tiles can go on the table: the ${listTiles(leftOver)} ${these} anywhere, however the table is arranged.`,
-    };
+      return finish(state, selected, rp);
+    }
   }
-  const play: Play = { meld, table: arrangement, played: chosen, playedCount: selected.length, score: selected.length };
-  const explanation = explained(state.table, selected, play);
+  // Each way of treating the jokers on the table (just one, unless only a swap frees a joker).
+  const all = variants(state.table, selected, rules);
+  for (const v of all) {
+    const arrangement = arrange({ forced: countsOf([...v.table.flat(), ...v.loose, ...v.rack]), optional: NO_TILES });
+    if (!arrangement) continue;
+    const m = melded ? null : v.swaps.length ? findMeld(countsOf(v.rack), 'most', meldPoints) : meld;
+    if (!melded && !m) continue;
+    const play: Play = { meld: m, table: arrangement, played: countsOf(v.rack), playedCount: v.rack.length, score: v.rack.length };
+    return finish(state, selected, { variant: v, play, playedCount: selected.length, score: selected.length, meldOnly: false });
+  }
+  // Which tiles are left over when as many as possible go down.
+  const v = all[0];
+  const table = countsOf([...v.table.flat(), ...v.loose]);
+  const meldTiles = meld?.arrangement.placed ?? NO_TILES;
+  const fit = arrange({ forced: plus(table, meldTiles), optional: minus(chosen, meldTiles) });
+  const left = minus(minus(chosen, meldTiles), fit?.placed ?? NO_TILES);
+  const leftOver: Tile[] = [];
+  const pool = selected.slice();
+  left.forEach((n, k) => {
+    for (let i = 0; i < n; i++) {
+      const at = pool.findIndex((t) => (k === KINDS ? t.joker : !t.joker && t.kind === k));
+      if (at >= 0) leftOver.push(pool.splice(at, 1)[0]);
+    }
+  });
+  if (leftOver.length === 0) {
+    return { ok: false, problem: 'These tiles can’t all go on the table: it would mean moving a joker that only a swap can free.' };
+  }
+  const these = leftOver.length === 1 ? 'doesn’t fit' : 'don’t fit';
+  return {
+    ok: false,
+    problem: `Not all of these tiles can go on the table: the ${listTiles(leftOver)} ${these} anywhere, however the table is arranged.`,
+  };
+}
+
+function finish(state: GameState, selected: readonly Tile[], rp: RulesPlay): HumanPlay {
+  const explanation = explained(state.table, selected, rp);
   const meldStep = explanation.steps.find((s) => s.type === 'meld');
   const move: PlayMove = {
     type: 'play',
@@ -255,7 +284,7 @@ export function hintFor(state: GameState): Hint {
   const player = state.turn;
   const rack = state.racks[player];
   const melded = state.melded[player];
-  const play = bestPlay(countsOf(state.table.flat()), countsOf(rack), { melded, meldPoints: state.rules.meldPoints });
+  const play = bestPlayUnder(state.table, rack, melded, state.rules);
   const explanation = play ? explained(state.table, rack, play) : null;
   let slow: SlowPlay | null = null;
   const key = bestStrategy(state.rules.players);
@@ -268,11 +297,17 @@ export function hintFor(state: GameState): Hint {
   return { explanation, meldPoints: melded ? null : bestMeldPoints(countsOf(rack)), slow };
 }
 
-/** A position from a real game, as a game state where it's your turn (for the hints). */
-export function positionOf(rack: readonly Tile[], table: readonly TableSet[], melded: boolean, players: number): GameState {
-  const others = Array.from({ length: players - 1 }, (): Tile[] => []);
+/**
+ * A position from a real game, as a game state where it's your turn (for the hints). `fewestOthers` is the
+ * fewest tiles any other player has (what the racing strategies watch); by default, nobody is close to going out.
+ */
+export function positionOf(
+  rack: readonly Tile[], table: readonly TableSet[], melded: boolean, players: number, rules: TableRules = HOUSE_RULES, fewestOthers = 14,
+): GameState {
+  // Only how many tiles the others hold matters, not which.
+  const others = Array.from({ length: players - 1 }, (): Tile[] => TILES.slice(0, fewestOthers));
   return {
-    rules: { players, meldPoints: MELD_POINTS, scoring: false },
+    rules: { players, scoring: false, ...rules },
     seed: 0,
     racks: [rack, ...others],
     melded: [melded, ...others.map(() => true)],
@@ -323,4 +358,36 @@ export function addResult(records: Records, config: SessionConfig, state: GameSt
   return next;
 }
 
-export const STORAGE_KEYS = { session: SESSION_KEY, records: RECORDS_KEY };
+// ---------- a running score across games (with scoring on) ----------
+
+export interface RunningScore {
+  /** Players in these games. A game with a different number of players starts a new total. */
+  readonly players: number;
+  readonly games: number;
+  /** Total score by seat (you are seat 0). */
+  readonly totals: readonly number[];
+}
+
+const RUNNING_KEY = 'rummikub:running';
+
+export function loadRunning(): RunningScore | null {
+  const saved = loadJson<RunningScore | null>(RUNNING_KEY, null);
+  return saved && Array.isArray(saved.totals) && saved.totals.length === saved.players ? saved : null;
+}
+
+/** Adds a finished game's scores to the running total (starting a new one if the number of players changed). */
+export function addToRunning(state: GameState): RunningScore | null {
+  if (!state.result) return loadRunning();
+  const players = state.rules.players;
+  const before = loadRunning();
+  const base = before && before.players === players ? before : { players, games: 0, totals: new Array<number>(players).fill(0) };
+  const next: RunningScore = { players, games: base.games + 1, totals: base.totals.map((t, p) => t + state.result!.scores[p]) };
+  saveJson(RUNNING_KEY, next);
+  return next;
+}
+
+export function clearRunning(): void {
+  removeKey(RUNNING_KEY);
+}
+
+export const STORAGE_KEYS = { session: SESSION_KEY, records: RECORDS_KEY, running: RUNNING_KEY };

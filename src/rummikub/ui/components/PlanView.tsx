@@ -1,10 +1,19 @@
 // A play shown as a few steps, then the table as it should look afterwards.
 import { meldValue } from '../../core/sets.ts';
+import type { Tile } from '../../core/tiles.ts';
 import type { Explanation, Step } from '../../solver/explain.ts';
 import { listTiles } from '../../play/session.ts';
 import { SetView, TableSets, setName } from './Tiles.tsx';
 
-function StepView({ step }: { readonly step: Step }) {
+/** "your red 5", "your red 5 and the freed joker": rack tiles, and jokers freed by a swap this turn. */
+function yours(tiles: readonly Tile[], freed: ReadonlySet<Tile> | undefined): string {
+  const mine = tiles.filter((t) => !freed?.has(t));
+  const loose = tiles.length - mine.length;
+  const parts = [...(mine.length ? [`your ${listTiles(mine)}`] : []), ...(loose ? [loose === 1 ? 'the freed joker' : 'the freed jokers'] : [])];
+  return parts.join(' and ');
+}
+
+function StepView({ step, freed }: { readonly step: Step; readonly freed?: ReadonlySet<Tile> }) {
   switch (step.type) {
     case 'meld':
       return (
@@ -16,14 +25,14 @@ function StepView({ step }: { readonly step: Step }) {
     case 'add':
       return (
         <>
-          <p>Add your {listTiles(step.tiles)} to the {setName(step.set)}:</p>
+          <p>Add {yours(step.tiles, freed)} to the {setName(step.set)}:</p>
           <div class="plan-sets"><SetView set={step.result} size="xs" mark={new Set(step.tiles)} /></div>
         </>
       );
     case 'new':
       return (
         <>
-          <p>Put down a new set from your rack:</p>
+          <p>Put down a new set from your rack{step.set.some((t) => freed?.has(t)) ? ' (with the freed joker)' : ''}:</p>
           <div class="plan-sets"><SetView set={step.set} size="xs" mark={new Set(step.set)} /></div>
         </>
       );
@@ -35,7 +44,7 @@ function StepView({ step }: { readonly step: Step }) {
         <>
           <p>
             Take apart {sets}
-            {step.tiles.length ? <>, add your {listTiles(step.tiles)},</> : null} and make {step.into.length === 1 ? 'this set' : `these ${step.into.length} sets`}:
+            {step.tiles.length ? <>, add {yours(step.tiles, freed)},</> : null} and make {step.into.length === 1 ? 'this set' : `these ${step.into.length} sets`}:
           </p>
           <div class="plan-sets">
             <span class="plan-label">Before</span>
@@ -48,6 +57,20 @@ function StepView({ step }: { readonly step: Step }) {
         </>
       );
     }
+    case 'swap':
+      return (
+        <>
+          <p>Swap your {listTiles([step.tile])} for the joker in the {setName(step.before)}. The joker has to go back on the table this turn:</p>
+          <div class="plan-sets">
+            <span class="plan-label">Before</span>
+            <SetView set={step.before} size="xs" dim />
+          </div>
+          <div class="plan-sets">
+            <span class="plan-label">After</span>
+            <SetView set={step.after} size="xs" mark={new Set([step.tile])} />
+          </div>
+        </>
+      );
   }
 }
 
@@ -62,7 +85,7 @@ export function PlanView({ explanation, table = true }: PlanViewProps) {
   return (
     <div class="stack tight">
       <ol class="plan-steps">
-        {explanation.steps.map((step, i) => <li key={i}><StepView step={step} /></li>)}
+        {explanation.steps.map((step, i) => <li key={i}><StepView step={step} freed={explanation.freed} /></li>)}
       </ol>
       {table ? (
         <details class="plan-table">

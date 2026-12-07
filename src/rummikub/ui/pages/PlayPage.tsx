@@ -1,15 +1,15 @@
 // Play Rummikub against one to three computer players.
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type Settings, useSettings } from '../../../app/settings.ts';
+import { type Settings, rummikubRules, useSettings } from '../../../app/settings.ts';
 import { createRng, randomInt, randomSeed } from '../../../cribbage/core/rng.ts';
 import { Check, Segmented, percent, signed } from '../../../cribbage/ui/components/controls.tsx';
 import type { GameState, TurnRecord } from '../../core/game.ts';
 import { type Tile, countsOf, tileName } from '../../core/tiles.ts';
 import type { Explanation } from '../../solver/explain.ts';
-import { MELD_POINTS, bestMeldPoints } from '../../solver/meld.ts';
+import { bestMeldPoints } from '../../solver/meld.ts';
 import {
-  HUMAN, LEVELS, type Hint, type PlayAction, type Records, type Session, actionOf, addResult, computerAction, hintFor,
-  humanPlay, levelInfo, loadRecords, loadSession, recordKey, replay, saveSession,
+  HUMAN, LEVELS, type Hint, type PlayAction, type Records, type RunningScore, type Session, actionOf, addResult, addToRunning,
+  clearRunning, computerAction, hintFor, humanPlay, levelInfo, loadRecords, loadRunning, loadSession, recordKey, replay, saveSession,
 } from '../../play/session.ts';
 import { RummikubLevelPicker } from '../components/LevelPicker.tsx';
 import { PlanView } from '../components/PlanView.tsx';
@@ -35,7 +35,7 @@ function newSession(s: Settings): Session {
     version: 1,
     config: {
       seed, players, level: s.rummikubLevel, scoring: s.rummikubScoring, hints: s.rummikubHints,
-      firstPlayer: randomInt(players, createRng(seed ^ 0x5bd1e995)), startedAt: Date.now(),
+      firstPlayer: randomInt(players, createRng(seed ^ 0x5bd1e995)), startedAt: Date.now(), rules: rummikubRules(s),
     },
     actions: [],
   };
@@ -55,6 +55,7 @@ const PLAYER_OPTIONS = [
 
 function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
   const [settings, update] = useSettings();
+  const [running, setRunning] = useState<RunningScore | null>(loadRunning);
   const players = settings.rummikubPlayers;
   return (
     <div class="stack">
@@ -75,11 +76,57 @@ function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
         <Check checked={settings.rummikubScoring} onChange={(rummikubScoring) => update({ rummikubScoring })} label="Keep score"
           hint="Everyone else loses what’s left on their rack (a joker costs 30) and the winner gains it. Off: whoever goes out first wins, and that’s all." />
       </section>
+      <p class="tiny muted" style={{ margin: 0 }}>
+        Rules: {rulesSummary(settings)}. <a href="#/rummikub/rules">Change them</a>
+      </p>
       <button type="button" class="btn primary big" onClick={() => onStart(newSession(settings))}>
         Start a {players}-player game
       </button>
+      {settings.rummikubScoring && running ? (
+        <section class="panel stack tight">
+          <h2>Running score</h2>
+          <RunningTable running={running} names={playerNames(running.players, settings.playerName.trim() || 'You')} />
+          {running.players !== players ? (
+            <p class="tiny muted" style={{ margin: 0 }}>This total is for {running.players}-player games. A {players}-player game starts a new one.</p>
+          ) : null}
+          <div class="row">
+            <button type="button" class="btn small" onClick={() => {
+              if (window.confirm('Start a new running score? The current total will be forgotten.')) {
+                clearRunning();
+                setRunning(null);
+              }
+            }}>Start a new total</button>
+          </div>
+        </section>
+      ) : null}
       <RecordTable records={loadRecords()} />
     </div>
+  );
+}
+
+/** "30-point meld, play on after it, free jokers". */
+export function rulesSummary(s: Settings): string {
+  return [
+    `${s.rummikubMeldPoints}-point meld`,
+    s.rummikubPlayAfterMeld ? 'play on after it' : 'the meld is the whole turn',
+    s.rummikubFreeJokers ? 'jokers move freely' : 'jokers only freed by a swap',
+  ].join(', ');
+}
+
+function RunningTable({ running, names }: { running: RunningScore; names: readonly string[] }) {
+  const lead = Math.max(...running.totals);
+  return (
+    <table class="data-table">
+      <thead><tr><th>Player</th><th>Total after {running.games} game{running.games === 1 ? '' : 's'}</th></tr></thead>
+      <tbody>
+        {names.map((name, p) => (
+          <tr key={p} class={running.totals[p] === lead && lead > 0 ? 'best' : ''}>
+            <td>{name}</td>
+            <td>{signed(running.totals[p], 0)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -137,12 +184,18 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
     return () => window.clearTimeout(timer);
   }, [session]);
 
-  // Record the result once.
+  // Record the result once, and add it to the running score when scoring.
   useEffect(() => {
     if (!state.result || session.recorded) return;
     addResult(loadRecords(), config, state);
+    if (config.scoring) addToRunning(state);
     setSession({ ...session, recorded: true });
   }, [state.result]);
+  const [runningVersion, setRunningVersion] = useState(0);
+  const running = useMemo(() => {
+    const r = config.scoring ? loadRunning() : null;
+    return r && r.players === config.players ? r : null;
+  }, [session, runningVersion]);
 
   const toggle = (tile: Tile) => {
     setProblem(null);
@@ -171,7 +224,7 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
 
   return (
     <div class="stack">
-      <Players state={state} names={names} />
+      <Players state={state} names={names} running={running} />
       <div class="table rk-table">
         <div class="rk-meta">
           <span>{state.pool.length ? `Pool: ${state.pool.length} tiles` : 'The pool is empty'}</span>
@@ -183,8 +236,17 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
       </div>
 
       {state.result ? (
-        <GameOver state={state} names={names} scoring={config.scoring}
-          onAgain={() => setSession(newSession({ ...settings, rummikubPlayers: config.players, rummikubLevel: config.level, rummikubScoring: config.scoring, rummikubHints: config.hints }))}
+        <GameOver state={state} names={names} scoring={config.scoring} running={session.recorded ? running : null}
+          onNewTotal={() => {
+            if (window.confirm('Start a new running score? The current total will be forgotten.')) {
+              clearRunning();
+              setRunningVersion(runningVersion + 1);
+            }
+          }}
+          onAgain={() => setSession(newSession({
+            ...settings, rummikubPlayers: config.players, rummikubLevel: config.level, rummikubScoring: config.scoring, rummikubHints: config.hints,
+            ...(config.rules ? { rummikubMeldPoints: config.rules.meldPoints, rummikubPlayAfterMeld: config.rules.playAfterMeld, rummikubFreeJokers: config.rules.freeJokers } : {}),
+          }))}
           onSetup={() => setSession(null)} />
       ) : (
         <section class="panel stack tight">
@@ -196,7 +258,7 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
           <RackView tiles={rack} sort={sort} selected={selected} onTap={toggle} mark={drawn ? new Set([drawn]) : undefined} />
           <p class="tiny muted" style={{ margin: 0 }}>
             {rack.length} tiles{drawn ? ` · you drew the ${tileName(drawn)} (yellow)` : ''}
-            {melded ? '' : ` · your first play needs sets of your own worth ${MELD_POINTS}`}
+            {melded ? '' : ` · your first play needs sets of your own worth ${state.rules.meldPoints}`}
             {selectedPoints !== null ? ` · selected sets: ${selectedPoints} points` : ''}
           </p>
           {problem ? <p class="notice bad small" role="alert">{problem}</p> : null}
@@ -232,7 +294,7 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
   );
 }
 
-function Players({ state, names }: { state: GameState; names: readonly string[] }) {
+function Players({ state, names, running }: { state: GameState; names: readonly string[]; running: RunningScore | null }) {
   return (
     <div class="rk-players" role="list" aria-label="Players">
       {names.map((name, p) => {
@@ -244,6 +306,7 @@ function Players({ state, names }: { state: GameState; names: readonly string[] 
             {state.racks[p].length} tile{state.racks[p].length === 1 ? '' : 's'}
             {state.melded[p] ? '' : ' · no meld yet'}
             {won ? ' · winner' : ''}
+            {running ? <span class="tiny muted"> · total {signed(running.totals[p], 0)}</span> : null}
           </div>
         );
       })}
@@ -290,7 +353,7 @@ function HintPanel({ hint, state, onSelect }: { hint: Hint; state: GameState; on
         <h2>Hint: draw a tile</h2>
         <p class="small">
           {hint.meldPoints !== null
-            ? `You can’t make your initial meld yet: the most your own sets add up to is ${hint.meldPoints} points, and you need ${MELD_POINTS}.`
+            ? `You can’t make your initial meld yet: the most your own sets add up to is ${hint.meldPoints} points, and you need ${state.rules.meldPoints}.`
             : 'None of your tiles fit on the table, however it’s rearranged.'}
         </p>
       </section>
@@ -311,8 +374,9 @@ function HintPanel({ hint, state, onSelect }: { hint: Hint; state: GameState; on
   );
 }
 
-function GameOver({ state, names, scoring, onAgain, onSetup }: {
-  state: GameState; names: readonly string[]; scoring: boolean; onAgain: () => void; onSetup: () => void;
+function GameOver({ state, names, scoring, running, onAgain, onSetup, onNewTotal }: {
+  state: GameState; names: readonly string[]; scoring: boolean; running: RunningScore | null;
+  onAgain: () => void; onSetup: () => void; onNewTotal: () => void;
 }) {
   const result = state.result!;
   const youWon = result.winners.includes(HUMAN);
@@ -327,7 +391,12 @@ function GameOver({ state, names, scoring, onAgain, onSetup }: {
         <p class="small muted">The pool ran out and nobody could play, so the lowest rack total wins (a joker counts 30).</p>
       ) : null}
       <table class="data-table">
-        <thead><tr><th>Player</th><th>Tiles left</th><th>Worth</th>{scoring ? <th>Score</th> : null}</tr></thead>
+        <thead>
+          <tr>
+            <th>Player</th><th>Tiles left</th><th>Worth</th>{scoring ? <th>Score</th> : null}
+            {running ? <th>Total ({running.games} game{running.games === 1 ? '' : 's'})</th> : null}
+          </tr>
+        </thead>
         <tbody>
           {names.map((name, p) => (
             <tr key={p} class={result.winners.includes(p) ? 'best' : ''}>
@@ -335,6 +404,7 @@ function GameOver({ state, names, scoring, onAgain, onSetup }: {
               <td>{state.racks[p].length}</td>
               <td>{result.rackTotals[p]}</td>
               {scoring ? <td>{signed(result.scores[p], 0)}</td> : null}
+              {running ? <td>{signed(running.totals[p], 0)}</td> : null}
             </tr>
           ))}
         </tbody>
@@ -350,7 +420,9 @@ function GameOver({ state, names, scoring, onAgain, onSetup }: {
       <div class="row">
         <button type="button" class="btn primary" onClick={onAgain}>Play again</button>
         <button type="button" class="btn" onClick={onSetup}>Change the setup</button>
+        {running ? <button type="button" class="btn small" onClick={onNewTotal}>Start a new total</button> : null}
       </div>
+      {running ? <p class="tiny muted" style={{ margin: 0 }}>“Play again” adds the next game to the running total.</p> : null}
     </section>
   );
 }

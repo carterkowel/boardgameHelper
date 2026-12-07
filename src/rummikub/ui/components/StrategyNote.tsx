@@ -2,25 +2,26 @@
 // down as many tiles as possible (no scoring: going out first is all that counts).
 import { STRATEGIES, type StrategyKey } from '../../ai/bots.ts';
 import type { Tile } from '../../core/tiles.ts';
-import { RUMMIKUB_STATS } from '../../data/simulationStats.ts';
+import { strategyResult } from '../../data/stats.ts';
 import type { StrategyResult } from '../../data/statsTypes.ts';
 import type { SlowPlay } from '../../play/session.ts';
 import { PlanView } from './PlanView.tsx';
 
-export function strategyResult(key: StrategyKey, players: number): StrategyResult | undefined {
-  return RUMMIKUB_STATS?.strategies.find((s) => s.key === key && s.players === players);
-}
-
 export type Verdict = 'better' | 'worse' | 'same';
 
-/** How a strategy did against playing the most, beyond chance (two standard errors of the difference). */
-export function verdictOf(key: StrategyKey, players: number): { verdict: Verdict; mine: StrategyResult; most: StrategyResult } | null {
-  const mine = strategyResult(key, players);
-  const most = strategyResult('most', players);
+/** Whether a beat b beyond chance (two standard errors of the difference). */
+export function compare(a: StrategyResult, b: StrategyResult): Verdict {
+  const diff = a.winRate - b.winRate;
+  const se = Math.sqrt(a.se ** 2 + b.se ** 2);
+  return diff > 2 * se ? 'better' : diff < -2 * se ? 'worse' : 'same';
+}
+
+/** How a strategy did against playing the most, both against opponents that play `opponents`. */
+export function verdictOf(key: StrategyKey, players: number, opponents = 'most'): { verdict: Verdict; mine: StrategyResult; most: StrategyResult } | null {
+  const mine = strategyResult(key, players, opponents);
+  const most = strategyResult('most', players, opponents);
   if (!mine || !most) return null;
-  const diff = mine.winRate - most.winRate;
-  const se = Math.sqrt(mine.se ** 2 + most.se ** 2);
-  return { verdict: diff > 2 * se ? 'better' : diff < -2 * se ? 'worse' : 'same', mine, most };
+  return { verdict: compare(mine, most), mine, most };
 }
 
 export const pct = (x: number) => `${(x * 100).toFixed(1)}%`;

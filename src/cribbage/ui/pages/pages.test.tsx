@@ -66,6 +66,7 @@ afterEach(() => {
   });
   root.remove();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('pages render', () => {
@@ -209,6 +210,9 @@ describe('the tracker', () => {
 
 describe('a game against the computer', () => {
   it('plays to the end through the screen, with hints, self-counting, muggins and a take-back', () => {
+    // The same deals every run. This player claims nothing, so muggins hands the computer all its points,
+    // and now and then a random game ended in 4 deals, too soon for the checks below.
+    vi.spyOn(Math, 'random').mockReturnValue(0.25);
     updateSettings({ botLevel: 'expert', countOwnHands: true, muggins: true, hints: true });
     const el = mount(<PlayPage />);
     click(buttonByText(/^Play against Expert/));

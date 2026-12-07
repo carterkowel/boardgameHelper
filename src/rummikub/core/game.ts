@@ -2,7 +2,7 @@
 // tiles to the table (their initial meld first) or draws one. The first to empty their rack wins. If the
 // pool runs out, players who can't play pass, and once everyone has passed in a row the smallest rack wins.
 import { createRng, shuffled } from '../../cribbage/core/rng.ts';
-import { type TableSet, isValidSet, meldValue } from './sets.ts';
+import { type TableSet, isValidSet, jokerReadings, meldValue } from './sets.ts';
 import { RACK_SIZE, type Tile, TILES, rackTotal, tileCode } from './tiles.ts';
 
 export interface RummikubRules {
@@ -12,9 +12,24 @@ export interface RummikubRules {
   readonly meldPoints: number;
   /** Keep score: losers lose what's left on their racks, and the winner gains it. */
   readonly scoring: boolean;
+  /** Whether a player may go on playing (adding to and rearranging the table) on the turn of their initial meld. */
+  readonly playAfterMeld: boolean;
+  /**
+   * Whether jokers already on the table can be moved anywhere when rearranging. If not (the official rule), a
+   * joker stays the tile it stands for until someone swaps that tile in from their rack; then it must be played
+   * again that turn.
+   */
+  readonly freeJokers: boolean;
 }
 
-export const DEFAULT_RULES: RummikubRules = { players: 4, meldPoints: 30, scoring: false };
+/** Your house rules: a 30-point meld, then play on that same turn, and jokers on the table move freely. */
+export const DEFAULT_RULES: RummikubRules = { players: 4, meldPoints: 30, scoring: false, playAfterMeld: true, freeJokers: true };
+
+/** The rules that change what may be played (not the number of players or scoring). */
+export type TableRules = Pick<RummikubRules, 'meldPoints' | 'playAfterMeld' | 'freeJokers'>;
+
+/** Your house rules for what may be played. */
+export const HOUSE_RULES: TableRules = { meldPoints: 30, playAfterMeld: true, freeJokers: true };
 
 export type PlayMove = {
   readonly type: 'play';
@@ -108,8 +123,56 @@ export function playProblem(state: GameState, move: PlayMove): string | null {
     const points = meldValue(meld);
     if (points === null) return 'The initial meld has to be valid sets.';
     if (points < state.rules.meldPoints) return `The initial meld needs ${state.rules.meldPoints} points; this is ${points}.`;
+    if (!state.rules.playAfterMeld) {
+      if (meldTiles.length !== played.length) return 'On the turn of your initial meld, you can only put down sets of your own.';
+      const key = (set: TableSet) => set.map((t) => t.id).sort((a, b) => a - b).join(',');
+      const after = new Set(move.table.map(key));
+      if (state.table.some((set) => !after.has(key(set)))) return 'On the turn of your initial meld, the sets on the table stay as they are.';
+    }
   }
+  if (!state.rules.freeJokers) return jokerProblem(state.table, move.table, played);
   return null;
+}
+
+/**
+ * With the swap-only joker rule: whether every joker that was on the table still stands for a tile it stood
+ * for, or was swapped for such a tile played from the rack this turn. Null if so; otherwise the problem.
+ */
+export function jokerProblem(before: readonly TableSet[], after: readonly TableSet[], played: readonly Tile[]): string | null {
+  const pinned: { joker: Tile; kinds: number[] }[] = [];
+  for (const set of before) {
+    const kinds = [...new Set(jokerReadings(set).flat())];
+    for (const joker of set.filter((t) => t.joker)) pinned.push({ joker, kinds });
+  }
+  if (pinned.length === 0) return null;
+  const setOf = new Map<Tile, number>();
+  after.forEach((set, i) => set.forEach((t) => setOf.set(t, i)));
+  const standing = new Map<Tile, number>();
+  const used = new Set<Tile>();
+  const fits = (): boolean => {
+    for (const i of new Set([...standing.keys()].map((j) => setOf.get(j)!))) {
+      // The set must be valid with each joker that stayed read as the tile it stands for.
+      if (!isValidSet(after[i].map((t) => (standing.has(t) ? TILES[standing.get(t)! * 2] : t)))) return false;
+    }
+    return true;
+  };
+  const assign = (i: number): boolean => {
+    if (i === pinned.length) return fits();
+    const { joker, kinds } = pinned[i];
+    for (const kind of kinds) {
+      standing.set(joker, kind);
+      if (assign(i + 1)) return true;
+      standing.delete(joker);
+      const swap = played.find((t) => !t.joker && t.kind === kind && !used.has(t));
+      if (swap) {
+        used.add(swap);
+        if (assign(i + 1)) return true;
+        used.delete(swap);
+      }
+    }
+    return false;
+  };
+  return assign(0) ? null : 'A joker on the table can only be taken by swapping in the tile it stands for from your rack.';
 }
 
 export function applyMove(state: GameState, move: Move): GameState {
