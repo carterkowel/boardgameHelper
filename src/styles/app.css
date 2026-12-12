@@ -65,10 +65,13 @@ html,
 body {
   margin: 0;
 }
+html {
+  font-size: 16px;
+}
 body {
   background: var(--bg);
   color: var(--text);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -733,29 +736,83 @@ button.pcard {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.bd-group {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
-  align-items: start;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
+/* How a hand counts: one row per thing that scores, with the total so far on the right. */
+.count-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
 }
-.bd-group:first-child {
+.count-list th,
+.count-list td {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+  text-align: left;
+}
+.count-list tr:first-child > * {
   border-top: 0;
 }
-.bd-title {
+.count-list th {
   font-weight: 700;
+  white-space: nowrap;
+  padding-right: 10px;
 }
-.bd-points {
-  font-weight: 700;
+.cl-plus {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.cl-reason {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.count-list td.cl-total {
+  text-align: right;
+  font-weight: 800;
+  font-size: 1.1em;
   font-variant-numeric: tabular-nums;
+  padding-left: 10px;
 }
-.bd-items {
-  grid-column: 1 / -1;
-  display: flex;
+.count-list tr:last-child td.cl-total {
+  color: var(--accent);
+}
+.table .count-list th,
+.table .count-list td {
+  border-top-color: rgba(255, 255, 255, 0.15);
+}
+.table .cl-plus,
+.table .cl-reason {
+  color: rgba(244, 241, 234, 0.75);
+}
+.table .count-list tr:last-child td.cl-total {
+  color: #ffe08a;
+}
+/* Small cream cards in text: readable on the green table and on panels, light or dark. */
+.mini-cards {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 3px;
+  vertical-align: middle;
+}
+.mini-card {
+  display: inline-block;
+  min-width: 1.9em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--card-edge);
+  background: var(--card-bg);
+  color: var(--card-black);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 0.92em;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+.mini-card.red {
+  color: var(--card-red);
 }
 .chip {
   display: inline-flex;
@@ -999,9 +1056,6 @@ button.pcard {
 }
 .table .chip {
   background: rgba(255, 255, 255, 0.12);
-}
-.table .bd-group {
-  border-color: rgba(255, 255, 255, 0.15);
 }
 .table .data-table th {
   color: rgba(244, 241, 234, 0.72);
@@ -1383,6 +1437,112 @@ button.pcard {
   .hand-area .pcard {
     --w: 64px;
   }
+}
+
+/* ---------- the show, the deal and the game's end ---------- */
+.starter-gap {
+  width: 8px;
+  flex: none;
+}
+.deal-simple {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.final-simple {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.review h3 {
+  margin: 8px 0 0;
+}
+.review-list {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+/* ---------- Bubby mode: bigger cards, tiles, text and buttons, with stronger contrast ---------- */
+html.bubby {
+  font-size: 19px;
+  --muted: #3f4b45;
+}
+@media (prefers-color-scheme: dark) {
+  html.bubby {
+    --muted: #c3cec8;
+  }
+}
+.bubby .tiny {
+  font-size: 0.85rem;
+}
+.bubby .btn {
+  min-height: 52px;
+}
+.bubby .btn.small {
+  min-height: 44px;
+}
+.bubby .pcard {
+  --w: 60px;
+}
+.bubby .pcard.sm {
+  --w: 48px;
+}
+.bubby .pcard.xs {
+  --w: 38px;
+}
+.bubby .hand-area {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.bubby .hand-area .pcard {
+  --w: min(84px, calc((100vw - 76px) / 4));
+}
+/* Six cards to throw from: two rows of three big ones. */
+.bubby .hand-area.six {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: center;
+  gap: 12px 10px;
+}
+.bubby .hand-area.show .pcard {
+  --w: min(70px, calc((100vw - 92px) / 5));
+}
+.bubby .pile > * + * {
+  margin-left: -26px;
+}
+.bubby .table-mid {
+  min-height: 136px;
+}
+.bubby .count-badge {
+  width: 64px;
+  height: 64px;
+  font-size: 1.6rem;
+}
+.bubby .feed {
+  font-size: 1rem;
+}
+.bubby .turn-prompt {
+  font-size: 1.05rem;
+}
+.bubby .turn-prompt.mine {
+  font-weight: 700;
+  color: #ffe08a; /* on the felt, like the scoring lines */
+}
+.bubby .rrack .rtile {
+  --tw: min(46px, calc((100vw - 64px) / 7.2));
+}
+.bubby .rtile.sm {
+  --tw: 32px;
+}
+.bubby .rtile.xs {
+  --tw: 25px;
+}
+.bubby .tab svg {
+  width: 28px;
+  height: 28px;
 }
 
 /* ---------- charts (palette validated for these surfaces: light #ffffff, dark #182019) ---------- */
@@ -1875,13 +2035,26 @@ button.rtile {
   min-height: 64px;
   align-content: flex-start;
 }
+/* On a tall enough screen, your rack and buttons stay in view at the bottom while the table scrolls behind them.
+   Not in Bubby mode: there the big tiles would cover most of the table, so the rack simply comes after it. */
+@media (min-height: 700px) {
+  html:not(.bubby) .rk-dock {
+    position: sticky;
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px);
+    z-index: 5;
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.22);
+  }
+}
+details.panel.more > summary {
+  font-size: 1rem;
+}
 .rk-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: auto auto 1fr;
   gap: 8px;
 }
-.rk-actions .btn.primary {
-  grid-column: 1 / -1;
+.rk-actions .btn {
+  padding: 0 12px;
 }
 .set-row {
   display: flex;

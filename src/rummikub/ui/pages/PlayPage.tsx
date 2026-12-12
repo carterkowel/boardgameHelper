@@ -1,8 +1,8 @@
 // Play Rummikub against one to three computer players.
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type Settings, rummikubRules, useSettings } from '../../../app/settings.ts';
+import { type Settings, computerPause, rummikubRules, useSettings } from '../../../app/settings.ts';
 import { createRng, randomInt, randomSeed } from '../../../cribbage/core/rng.ts';
-import { Check, Segmented, percent, signed } from '../../../cribbage/ui/components/controls.tsx';
+import { Check, Segmented, SpeedPicker, percent, signed } from '../../../cribbage/ui/components/controls.tsx';
 import type { GameState, TurnRecord } from '../../core/game.ts';
 import { type Tile, countsOf, tileName } from '../../core/tiles.ts';
 import type { Explanation } from '../../solver/explain.ts';
@@ -71,10 +71,13 @@ function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
       </section>
       <section class="panel stack tight">
         <h2>Options</h2>
-        <Check checked={settings.rummikubHints} onChange={(rummikubHints) => update({ rummikubHints })} label="Hints"
-          hint="A Hint button on your turns: the play that gets the most tiles down, step by step, and what the best strategy would play instead." />
+        {settings.bubby ? null : (
+          <Check checked={settings.rummikubHints} onChange={(rummikubHints) => update({ rummikubHints })} label="Hints"
+            hint="A Hint button on your turns: the play that gets the most tiles down, step by step, and what the best strategy would play instead." />
+        )}
         <Check checked={settings.rummikubScoring} onChange={(rummikubScoring) => update({ rummikubScoring })} label="Keep score"
           hint="Everyone else loses what’s left on their rack (a joker costs 30) and the winner gains it. Off: whoever goes out first wins, and that’s all." />
+        <SpeedPicker />
       </section>
       <p class="tiny muted" style={{ margin: 0 }}>
         Rules: {rulesSummary(settings)}. <a href="#/rummikub/rules">Change them</a>
@@ -170,6 +173,9 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
   const [hint, setHint] = useState<Hint | null>(null);
   const [mine, setMine] = useState<Explanation | null>(null);
   const sort: TileSort = settings.rummikubSort;
+  // Bubby mode keeps it simple: no hints, and no step-by-step account of your play.
+  const simple = settings.bubby;
+  const hints = config.hints && !simple;
 
   const push = (action: PlayAction) => {
     setHint(null);
@@ -177,10 +183,10 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
     setSession({ ...session, actions: [...session.actions.slice(0, applied), action] });
   };
 
-  // The computer players move one after another, with a pause so you can follow what happens.
+  // The computer players move one after another, with a pause (Settings: computer speed) so you can follow them.
   useEffect(() => {
     if (state.result || state.turn === HUMAN) return;
-    const timer = window.setTimeout(() => push(computerAction(state, config.level)), 900);
+    const timer = window.setTimeout(() => push(computerAction(state, config.level)), computerPause(settings.gameSpeed, 'rummikubTurn'));
     return () => window.clearTimeout(timer);
   }, [session]);
 
@@ -249,7 +255,8 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
           }))}
           onSetup={() => setSession(null)} />
       ) : (
-        <section class="panel stack tight">
+        // Your rack stays at the bottom of the screen while you look over the table.
+        <section class="panel stack tight rk-dock" aria-label="Your rack">
           <div class="row between">
             <h2 style={{ margin: 0 }}>{myTurn ? 'Your turn' : `${names[state.turn]}’s turn…`}</h2>
             <Segmented label="Sort tiles" value={sort} onChange={(rummikubSort) => update({ rummikubSort })}
@@ -257,33 +264,33 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
           </div>
           <RackView tiles={rack} sort={sort} selected={selected} onTap={toggle} mark={drawn ? new Set([drawn]) : undefined} />
           <p class="tiny muted" style={{ margin: 0 }}>
-            {rack.length} tiles{drawn ? ` · you drew the ${tileName(drawn)} (yellow)` : ''}
+            {rack.length} tiles
             {melded ? '' : ` · your first play needs sets of your own worth ${state.rules.meldPoints}`}
-            {selectedPoints !== null ? ` · selected sets: ${selectedPoints} points` : ''}
+            {selectedPoints !== null ? ` · selected: ${selectedPoints} points` : myTurn && selected.length === 0 ? ' · tap tiles to play them' : ''}
           </p>
           {problem ? <p class="notice bad small" role="alert">{problem}</p> : null}
           <div class="rk-actions">
-            <button type="button" class="btn primary" disabled={!myTurn || selected.length === 0} onClick={play}>
-              {selected.length ? `Play ${selected.length} tile${selected.length === 1 ? '' : 's'}` : 'Tap tiles to play them'}
-            </button>
             <button type="button" class="btn" disabled={!myTurn} onClick={draw}>{state.pool.length ? 'Draw a tile' : 'Pass'}</button>
-            {config.hints ? (
+            {hints ? (
               <button type="button" class="btn" disabled={!myTurn} onClick={() => setHint(hint ? null : hintFor(state))}>
                 {hint ? 'Hide hint' : 'Hint'}
               </button>
             ) : (
               <button type="button" class="btn" disabled={selected.length === 0} onClick={() => setSelected([])}>Clear</button>
             )}
+            <button type="button" class="btn primary" disabled={!myTurn || selected.length === 0} onClick={play}>
+              {selected.length ? `Play ${selected.length} tile${selected.length === 1 ? '' : 's'}` : 'Play'}
+            </button>
           </div>
         </section>
       )}
 
       {hint && myTurn ? <HintPanel hint={hint} state={state} onSelect={(tiles) => { setSelected(tiles); setProblem(null); }} /> : null}
-      {mine && !hint ? (
-        <section class="panel stack tight">
-          <h2>How your play fits</h2>
-          <PlanView explanation={mine} />
-        </section>
+      {mine && !hint && !simple ? (
+        <details class="panel more">
+          <summary>How your play fits</summary>
+          <div style={{ marginTop: '8px' }}><PlanView explanation={mine} /></div>
+        </details>
       ) : null}
 
       <div class="row between">

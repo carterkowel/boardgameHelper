@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
-import { DEFAULT_SETTINGS, useSettings } from '../../../app/settings.ts';
+import { DEFAULT_SETTINGS, bubbyPatch, useSettings } from '../../../app/settings.ts';
 import { removeKey } from '../../../app/storage.ts';
 import { STORAGE_KEYS } from '../../../rummikub/play/session.ts';
 import { TRAINER_KEY } from '../../../rummikub/trainer/drills.ts';
 import { RummikubLevelPicker } from '../../../rummikub/ui/components/LevelPicker.tsx';
 import { RummikubRulesControls } from '../../../rummikub/ui/components/RulesControls.tsx';
-import { Check, Segmented } from '../components/controls.tsx';
+import { Check, Segmented, SpeedPicker } from '../components/controls.tsx';
 import { LevelPicker, ThemePicker } from '../components/pickers.tsx';
 
 export function SettingsPage() {
@@ -27,6 +27,14 @@ export function SettingsPage() {
           <input class="input" value={settings.playerName} maxLength={20}
             onInput={(e) => update({ playerName: e.currentTarget.value })} />
         </label>
+      </section>
+
+      <section class="panel stack tight">
+        <h2>Easy play</h2>
+        <Check checked={settings.bubby} onChange={(on) => update(bubbyPatch(on, settings))} label="Bubby mode"
+          hint="Bigger cards, tiles and writing, and only what you need on the screen. The computer plays slowly, counts your hands for you, and there are no hints." />
+        <SpeedPicker />
+        <p class="tiny muted">How long the computer pauses before each move, in both games.</p>
       </section>
 
       <section class="panel stack tight">

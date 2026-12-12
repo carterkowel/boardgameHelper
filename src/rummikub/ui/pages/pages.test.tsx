@@ -187,6 +187,29 @@ describe('playing the computer', () => {
     click(buttonByText(/^Play 1 tile$/));
     expect(root.querySelector('[role="alert"]')?.textContent).toMatch(/initial meld/);
   });
+
+  it('keeps your rack in view, and keeps it simple in Bubby mode', () => {
+    updateSettings({ rummikubPlayers: 2, rummikubHints: true, bubby: true });
+    mount(<PlayPage />);
+    expect(root.textContent).not.toMatch(/A Hint button/);
+    expect(root.textContent).toContain('Computer speed');
+    click(buttonByText(/Start a 2-player game/));
+    for (let i = 0; i < 5 && buttonByText(/^Draw a tile$/)?.disabled; i++) tick(1000);
+    expect(root.querySelector('.rk-dock .rrack')).not.toBeNull();
+    expect(buttonByText(/^Hint$/)).toBeUndefined();
+    expect(buttonByText(/^Clear$/)).toBeDefined();
+  });
+});
+
+describe('Bubby mode', () => {
+  it('makes the whole app bigger while it’s on', () => {
+    mount(<App />);
+    expect(document.documentElement.classList.contains('bubby')).toBe(false);
+    act(() => updateSettings({ bubby: true }));
+    expect(document.documentElement.classList.contains('bubby')).toBe(true);
+    act(() => updateSettings({ bubby: false }));
+    expect(document.documentElement.classList.contains('bubby')).toBe(false);
+  });
 });
 
 describe('finding a move at a real table', () => {

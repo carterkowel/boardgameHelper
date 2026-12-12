@@ -1,6 +1,18 @@
 // Small shared controls: segmented buttons, checkboxes, a bottom sheet, a number keypad and number-box cleaning.
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { SPEED_OPTIONS, useSettings } from '../../../app/settings.ts';
+
+/** How quickly the computer plays (both games), from the settings. */
+export function SpeedPicker() {
+  const [settings, update] = useSettings();
+  return (
+    <div class="row between nowrap">
+      <span>Computer speed</span>
+      <Segmented label="Computer speed" value={settings.gameSpeed} options={SPEED_OPTIONS} onChange={(gameSpeed) => update({ gameSpeed })} />
+    </div>
+  );
+}
 
 interface SegmentedProps<T extends string> {
   readonly options: readonly { readonly value: T; readonly label: ComponentChildren }[];

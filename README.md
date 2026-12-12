@@ -6,6 +6,8 @@ A site for your phone that helps with **cribbage** and **Rummikub**: play the co
 
 The front page picks the game. Each game has its own tabs: Home, Play, Assist, Train and Learn.
 
+**Bubby mode** (in Settings) makes the games easy to play: bigger cards, tiles and writing, only what you need on the screen, a slower computer, hands counted for you, and no hints.
+
 ## Rummikub
 
 The rules used are in [docs/rummikub-rules.md](docs/rummikub-rules.md):
@@ -26,9 +28,11 @@ The rules used are in [docs/rummikub-rules.md](docs/rummikub-rules.md):
 **Play the computer**
 - 2, 3 or 4 players: you and up to three computer players.
 - Three levels: Beginner (never rearranges), Standard (plays the most it can) and Expert (the strategy that won most often in the simulations for that number of players).
-- Tap tiles to select them and play them. The table is rearranged for you, and "How your play fits" shows how.
+- Tap tiles to select them and play them. The table is rearranged for you, and "How your play fits" (tap to open) shows how.
+- On a tall enough phone, your rack and buttons stay at the bottom of the screen while you look over the table (not in Bubby mode, where the big tiles would hide it).
 - Tiles new since your last turn are shown in yellow.
 - Hints (the most you can play, and the slower play), optional scoring with a running score across games, a record for each setup, and a game in progress survives closing the browser.
+- The computer players' speed: slow, normal or fast.
 
 **Trainer**
 - **Can you meld?** A fresh rack: can you make 30?
@@ -53,7 +57,10 @@ The initial meld is checked separately: it must be sets from your rack alone, wo
 - Five boards: Classic walnut, Speedway, Deep space, Garden snake and Minimal.
 - A hint button for throwing and pegging.
 - Take back your last move.
-- Optionally count your own hands, with optional muggins.
+- Every hand and crib is counted out, line by line with the total so far ("fifteen 2, fifteen 4, a pair is 6…").
+- Optionally count your own hands first, with optional muggins: you see how it counts after you say what it's worth.
+- The computer's speed: slow, normal or fast.
+- **How you played**, after each game: how often you made the best throw and the best pegging play, your costliest mistakes and your best moves (judged like the hints), how well you counted, and your best hand.
 - Your win/loss record for each level.
 - A game in progress survives closing the browser.
 
@@ -152,7 +159,7 @@ src/app/                  app shell: routing, settings, storage, icons
 src/cribbage/core/        cards, scoring, pegging and the full game engine
 src/cribbage/ai/          discard and pegging analysis, endgame, win probability, the computer players
 src/cribbage/assist/      the pegging helper and score tracker for real games
-src/cribbage/play/        games against the computer (saved as a list of moves)
+src/cribbage/play/        games against the computer (saved as a list of moves), and the review after a game
 src/cribbage/trainer/     trainer challenges and grading
 src/cribbage/vision/      camera scanning: the card model, its background thread and the tracker
 src/cribbage/ui/          pages and components (boards, cards, charts)

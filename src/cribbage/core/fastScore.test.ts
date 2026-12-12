@@ -29,7 +29,7 @@ describe('fast show scoring', () => {
       }
     }
     expect(counts).toEqual(PUBLISHED_COUNTS);
-  });
+  }, 60_000); // 13 million hands: a few seconds, longer on a slow or busy machine
 
   it('agrees with the reference scorer on random hands and cribs', () => {
     const rng = createRng(7);

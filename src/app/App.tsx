@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { AssistPage } from '../cribbage/ui/pages/AssistPage.tsx';
 import { CountPage } from '../cribbage/ui/pages/CountPage.tsx';
 import { DiscardPage } from '../cribbage/ui/pages/DiscardPage.tsx';
@@ -19,6 +19,7 @@ import { DrillPage as RummikubDrillPage, TrainerPage as RummikubTrainerPage } fr
 import { GamesPage } from './GamesPage.tsx';
 import { AssistIcon, BackIcon, CardsIcon, GearIcon, HomeIcon, LearnIcon, TilesIcon, TrainIcon } from './icons.tsx';
 import { href, useRoute } from './router.ts';
+import { useSettings } from './settings.ts';
 import { loadJson, saveJson } from './storage.ts';
 
 type Game = 'cribbage' | 'rummikub';
@@ -93,6 +94,12 @@ const LAST_GAME_KEY = 'lastGame';
 export function App() {
   const path = useRoute();
   const route = ROUTES[path] ?? ROUTES['/'];
+  const [settings] = useSettings();
+
+  // Bubby mode makes everything bigger, through the root font size and the card and tile sizes (app.css).
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('bubby', settings.bubby);
+  }, [settings.bubby]);
   // Pages that belong to no game (Settings) keep the tabs of the game you came from.
   const game: Game | null = route.game ?? (route === ROUTES['/'] ? null : loadJson<Game>(LAST_GAME_KEY, 'cribbage'));
 

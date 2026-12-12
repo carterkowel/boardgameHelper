@@ -5,7 +5,9 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, updateSettings } from '../../../app/settings.ts';
 import { parseCard } from '../../core/cards.ts';
+import { scoreShow } from '../../core/scoring.ts';
 import { digitsOf } from '../components/controls.tsx';
+import { ShowBreakdown } from '../components/ShowBreakdown.tsx';
 import { AssistPage } from './AssistPage.tsx';
 import { CountPage } from './CountPage.tsx';
 import { DiscardPage } from './DiscardPage.tsx';
@@ -292,9 +294,70 @@ describe('a game against the computer', () => {
     const records = JSON.parse(localStorage.getItem('bgh:play:records') ?? '{}');
     expect(records.expert.played).toBe(1);
 
+    // A look back over the game (worked out just after the end): every throw is judged, and your counts are checked.
+    tick(100);
+    const review = el.querySelector('.review')?.textContent ?? '';
+    expect(review).toMatch(/Throws: the best throw \d+ of \d+ times/);
+    expect(review).toMatch(/Pegging: the best card \d+ of \d+ times/);
+    expect(review).toMatch(/Counting: \d+ of \d+ hands and cribs right\. The computer took the \d+ points? you missed/);
+    expect(review).toMatch(/Costliest mistakes|No mistakes worth half a point/);
+
     // Play again starts a fresh game against the same level.
     click(buttonByText(/^Play again$/));
     tick(1000);
     expect(el.querySelectorAll('.hand-area button.pcard')).toHaveLength(6);
   }, 120_000);
+
+  it('waits longer before the computer’s moves at a slower speed', () => {
+    updateSettings({ gameSpeed: 'slow' });
+    const el = mount(<PlayPage />);
+    click(buttonByText(/^Play against/));
+    tick(1000);
+    expect(el.textContent).not.toContain('The computer has thrown');
+    tick(200);
+    expect(el.textContent).toContain('The computer has thrown');
+  });
+
+  it('keeps it simple in Bubby mode: no hints, hands counted for you, a short summary', () => {
+    updateSettings({ bubby: true, hints: true, countOwnHands: true, muggins: true });
+    const el = mount(<PlayPage />);
+    expect(el.textContent).not.toContain('Count my own hands');
+    expect(el.textContent).toContain('Computer speed');
+    click(buttonByText(/^Play against/));
+    let shows = 0;
+    for (let step = 0; step < 400 && !buttonByText(/^Next deal$/); step++) {
+      tick(2500);
+      expect(buttonByText(/^Hint$/)).toBeUndefined();
+      expect(el.querySelector('#claim')).toBeNull();
+      if (buttonByText(/^(Pick 2 cards|Throw into)/) && /The computer has thrown/.test(el.textContent ?? '')) {
+        const cards = el.querySelectorAll('.hand-area button.pcard');
+        click(cards[0]);
+        click(cards[1]);
+        click(buttonByText(/^Throw into/));
+      } else if (/Your turn: tap a card/.test(el.textContent ?? '')) {
+        click(el.querySelector('.hand-area button.pcard:not([disabled])'));
+      } else if (buttonByText(/^(Peg \d+|Next)$/)) {
+        shows++;
+        expect(el.querySelector('.total-big')).not.toBeNull();
+        click(buttonByText(/^(Peg \d+|Next)$/));
+      }
+    }
+    expect(shows).toBe(3);
+    expect(el.textContent).toMatch(/You scored \d+\. The computer scored \d+\./);
+    expect(el.querySelector('.data-table')).toBeNull();
+  });
+});
+
+describe('how a hand counts', () => {
+  it('lists everything that scores with the total so far, like counting out loud', () => {
+    const el = mount(<ShowBreakdown score={scoreShow(['5H', '5C', '5D', 'JS'].map(parseCard), parseCard('5S'))} />);
+    const rows = [...el.querySelectorAll('.count-list tr')];
+    expect(rows).toHaveLength(15); // 8 fifteens, 6 pairs and his nobs
+    expect(rows[0].textContent).toMatch(/^Fifteen \+2/);
+    expect(rows[0].textContent).toContain('5 + 10 = 15');
+    expect(rows.map((r) => r.querySelector('.cl-total')?.textContent)).toEqual(
+      ['2', '4', '6', '8', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '29'],
+    );
+    expect(rows[14].textContent).toMatch(/His nobs \+1.*J♠.*the Jack of the starter’s suit/);
+  });
 });

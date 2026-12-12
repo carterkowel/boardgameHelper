@@ -6,6 +6,26 @@ import type { RummikubLevel } from '../rummikub/play/session.ts';
 import type { TileSort } from '../rummikub/ui/components/Tiles.tsx';
 import { loadJson, saveJson } from './storage.ts';
 
+export type GameSpeed = 'slow' | 'normal' | 'fast';
+
+export const SPEED_OPTIONS: readonly { readonly value: GameSpeed; readonly label: string }[] = [
+  { value: 'slow', label: 'Slow' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'fast', label: 'Fast' },
+];
+
+/** How long the computer waits before each move, in milliseconds, so you can follow what it does. */
+const PAUSES: Readonly<Record<GameSpeed, { readonly throw: number; readonly play: number; readonly rummikubTurn: number }>> = {
+  slow: { throw: 1100, play: 2300, rummikubTurn: 2200 },
+  normal: { throw: 700, play: 1400, rummikubTurn: 1300 },
+  fast: { throw: 400, play: 700, rummikubTurn: 600 },
+};
+
+/** The computer's pause before a move: a cribbage throw or card, or a Rummikub turn. */
+export function computerPause(speed: GameSpeed, move: 'throw' | 'play' | 'rummikubTurn'): number {
+  return (PAUSES[speed] ?? PAUSES.normal)[move];
+}
+
 export interface Settings {
   /** Opponents may claim points you forget to count. */
   readonly muggins: boolean;
@@ -29,6 +49,13 @@ export interface Settings {
   readonly rummikubPlayAfterMeld: boolean;
   /** Rummikub: whether jokers on the table move freely (off: only a swap frees one, the official rule). */
   readonly rummikubFreeJokers: boolean;
+  /** How quickly the computer plays, in both games. */
+  readonly gameSpeed: GameSpeed;
+  /**
+   * Bubby mode, to make the games easy to play: bigger cards, tiles and text, only what you need on screen,
+   * hands counted for you and no hints. Turning it on also slows the computer down.
+   */
+  readonly bubby: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,7 +73,15 @@ export const DEFAULT_SETTINGS: Settings = {
   rummikubMeldPoints: 30,
   rummikubPlayAfterMeld: true,
   rummikubFreeJokers: true,
+  gameSpeed: 'normal',
+  bubby: false,
 };
+
+/** Bubby mode on or off. It brings the slow computer with it, and normal speed back when it goes. */
+export function bubbyPatch(on: boolean, s: Settings): Partial<Settings> {
+  if (on) return { bubby: true, gameSpeed: 'slow' };
+  return s.gameSpeed === 'slow' ? { bubby: false, gameSpeed: 'normal' } : { bubby: false };
+}
 
 const KEY = 'settings';
 
