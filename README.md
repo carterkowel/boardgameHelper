@@ -8,7 +8,7 @@ The front page picks the game. Each game has its own tabs: Home, Play, Assist, T
 
 **Bubby mode** (in Settings) makes the games easy to play: big cards, tiles and writing, only what you need on the screen, a slower computer and no hints. You count your own hands on a big number pad. It comes in two styles to try:
 - **Bigger**: the usual pages with everything made bigger.
-- **One screen**: the game fills the screen, with no tabs and no scrolling. Your cards or rack and the one button you need are always at the bottom, and anything that wouldn't fit is shrunk until it does.
+- **One screen**: the game fills the screen, with no tabs and no scrolling. Your cards or rack and the one button you need are always at the bottom, and anything that wouldn't fit is shrunk until it does. In cribbage the board comes up after the pegging and after the counts, with the pegs moving one score at a time.
 
 ## Rummikub
 

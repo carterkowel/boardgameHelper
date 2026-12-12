@@ -381,9 +381,18 @@ describe('a game against the computer', () => {
     let asked = 0;
     let shows = 0;
     let undone = false;
+    let pegBoard = 0;
     for (let step = 0; step < 400 && !buttonByText(/^Next deal$/); step++) {
       tick(2500);
       expect(buttonByText(/^Hint$/)).toBeUndefined();
+      if (phase() === 'show' && el.querySelector('.os-board')) {
+        // After the pegging, the board for a few seconds: the pegs move, then the counting starts by itself.
+        pegBoard++;
+        expect(el.textContent).toContain('The pegging is over');
+        expect(buttonByText(/^Count the hands$/)).toBeDefined();
+        expect(el.querySelector('.numpad')).toBeNull();
+        continue;
+      }
       if (phase() === 'discard' && buttonByText(/^Pick 2 cards$/)) {
         const cards = el.querySelectorAll('.os-cards.six button.pcard');
         expect(cards).toHaveLength(6);
@@ -411,6 +420,14 @@ describe('a game against the computer', () => {
     }
     expect(asked).toBeGreaterThanOrEqual(1);
     expect(shows).toBe(3);
+    expect(pegBoard).toBeGreaterThanOrEqual(1); // someone always pegs: at least one for the last card
+    expect(pegBoard).toBeLessThanOrEqual(3);
+    // After the counts, the board again: the pegs move one count at a time, then the deal's totals show.
+    expect(el.querySelector('.os-board')).not.toBeNull();
+    for (let k = 0; k < 8; k++) tick(1500);
+    const moves = [...el.querySelectorAll('.os-moves div')].map((d) => d.textContent);
+    for (const move of moves) expect(move).toMatch(/^(Your|The computer’s) (hand|crib): \d+$/);
+    expect((el.querySelector('.deal-simple') as HTMLElement).style.visibility).toBe('visible');
     expect(el.textContent).toMatch(/You scored \d+\.\s*The computer scored \d+\./);
     // Quit goes back to the start, with the tabs back.
     click(buttonByText(/^Quit$/));

@@ -1661,33 +1661,46 @@ html.one-screen-game .tabbar {
   gap: 8px;
 }
 .os-score {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
   padding: 4px 10px 6px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.25);
 }
+/* The name gives way (with …) before the dealer's D does. */
 .os-name {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
   font-size: 0.8rem;
   font-weight: 650;
 }
-.os-score strong {
-  font-size: 1.6rem;
-  line-height: 1.1;
+.os-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.os-name .dealer-chip {
+  flex: none;
+}
+.os-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.os-num-row strong {
+  min-width: 2ch;
+  font-size: 1.5rem;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
 .os-bar {
-  grid-column: 1 / -1;
-  height: 5px;
-  margin-top: 3px;
+  flex: 1;
+  height: 6px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
@@ -1696,10 +1709,23 @@ html.one-screen-game .tabbar {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #9cc3ff;
+  transition: width 0.6s ease;
 }
-.os-score.me .os-bar i {
-  background: #f3c242;
+.os-board {
+  align-self: stretch;
+}
+.os-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 1.5em;
+  font-size: 1.1rem;
+  color: rgba(244, 241, 234, 0.85);
+}
+.os-moves .new {
+  font-weight: 700;
+  color: #ffe08a;
+  animation: feed-in 0.25s ease;
 }
 .fit-box {
   min-height: 0;

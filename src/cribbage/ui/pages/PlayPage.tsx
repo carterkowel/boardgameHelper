@@ -239,7 +239,7 @@ function GameTable({ session, setSession }: { session: StoredSession; setSession
 
   if (isOneScreen(settings)) {
     return (
-      <OneScreenTable state={state} names={names} myTurn={turn.who === 'human'} muggins={config.muggins}
+      <OneScreenTable state={state} theme={config.theme} names={names} myTurn={turn.who === 'human'} muggins={config.muggins}
         selected={selected} setSelected={setSelected} claim={claim} setClaim={setClaim} said={said} onSay={onSay} onCount={onCount}
         onThrow={() => { push(humanDiscard(selected)); setSelected([]); }} onPlay={(c) => push({ t: 'peg', id: c.id })}
         onNext={() => push({ t: 'next' })} canTakeBack={backTo !== null} onTakeBack={takeBack} onQuit={quit} onAgain={onAgain} />
