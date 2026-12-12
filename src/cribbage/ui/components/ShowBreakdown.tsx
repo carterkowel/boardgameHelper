@@ -45,6 +45,50 @@ export function MiniCards({ cards }: { readonly cards: readonly Card[] }) {
   );
 }
 
+const COUNT_WORDS = ['', 'a', 'two', 'three', 'four', 'five', 'six'];
+
+/**
+ * The count in one sentence, the way it's said out loud: "Fifteen 2, fifteen 4, a pair is 6 and a run of 3 is 9."
+ * Pairs and runs of the same length are counted together ("three pairs is 6", "two runs of 3 is 12").
+ */
+export function countAloud(score: ShowScore): string {
+  if (score.total === 0) return 'Nothing scores.';
+  const phrases: string[] = [];
+  let total = 0;
+  const items = score.items;
+  for (let i = 0; i < items.length; ) {
+    const item = items[i];
+    let j = i + 1;
+    if (item.kind === 'pair' || item.kind === 'run') {
+      while (j < items.length && items[j].kind === item.kind && items[j].cards.length === item.cards.length) j++;
+    }
+    for (let k = i; k < j; k++) total += items[k].points;
+    const n = j - i;
+    const many = COUNT_WORDS[n] ?? String(n);
+    switch (item.kind) {
+      case 'fifteen':
+        phrases.push(`fifteen ${total}`);
+        break;
+      case 'pair':
+        phrases.push(n === 1 ? `a pair is ${total}` : `${many} pairs is ${total}`);
+        break;
+      case 'run':
+        phrases.push(`${many} run${n === 1 ? '' : 's'} of ${item.cards.length} is ${total}`);
+        break;
+      case 'flush':
+        phrases.push(`a flush is ${total}`);
+        break;
+      case 'nobs':
+        phrases.push(`his nobs is ${total}`);
+        break;
+    }
+    i = j;
+  }
+  const last = phrases.pop()!;
+  const text = phrases.length ? `${phrases.join(', ')} and ${last}` : last;
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
+}
+
 export function ShowBreakdown({ score }: { readonly score: ShowScore }) {
   if (score.total === 0) {
     return (

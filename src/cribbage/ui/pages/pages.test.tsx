@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, updateSettings } from '../../../app/settings.ts';
 import { parseCard } from '../../core/cards.ts';
 import { scoreShow } from '../../core/scoring.ts';
 import { digitsOf } from '../components/controls.tsx';
-import { ShowBreakdown } from '../components/ShowBreakdown.tsx';
+import { ShowBreakdown, countAloud } from '../components/ShowBreakdown.tsx';
 import { AssistPage } from './AssistPage.tsx';
 import { CountPage } from './CountPage.tsx';
 import { DiscardPage } from './DiscardPage.tsx';
@@ -312,23 +312,26 @@ describe('a game against the computer', () => {
     updateSettings({ gameSpeed: 'slow' });
     const el = mount(<PlayPage />);
     click(buttonByText(/^Play against/));
-    tick(1000);
+    tick(800);
     expect(el.textContent).not.toContain('The computer has thrown');
     tick(200);
     expect(el.textContent).toContain('The computer has thrown');
   });
 
-  it('keeps it simple in Bubby mode: no hints, hands counted for you, a short summary', () => {
-    updateSettings({ bubby: true, hints: true, countOwnHands: true, muggins: true });
+  it('keeps it simple in Bubby mode: no hints, and you count your own hands on a big number pad', () => {
+    updateSettings({ bubby: true, hints: true, countOwnHands: false, muggins: true });
     const el = mount(<PlayPage />);
     expect(el.textContent).not.toContain('Count my own hands');
     expect(el.textContent).toContain('Computer speed');
     click(buttonByText(/^Play against/));
+    const key = (k: string) => [...el.querySelectorAll('.numkey')].find((b) => (b.textContent ?? '') === k || b.getAttribute('aria-label') === k);
+    const shown = () => el.querySelector('.numpad-show')?.textContent;
+    let asked = 0;
     let shows = 0;
     for (let step = 0; step < 400 && !buttonByText(/^Next deal$/); step++) {
       tick(2500);
       expect(buttonByText(/^Hint$/)).toBeUndefined();
-      expect(el.querySelector('#claim')).toBeNull();
+      expect(el.querySelector('#claim')).toBeNull(); // no phone keyboard
       if (buttonByText(/^(Pick 2 cards|Throw into)/) && /The computer has thrown/.test(el.textContent ?? '')) {
         const cards = el.querySelectorAll('.hand-area button.pcard');
         click(cards[0]);
@@ -336,15 +339,83 @@ describe('a game against the computer', () => {
         click(buttonByText(/^Throw into/));
       } else if (/Your turn: tap a card/.test(el.textContent ?? '')) {
         click(el.querySelector('.hand-area button.pcard:not([disabled])'));
+      } else if (el.querySelector('.numpad')) {
+        asked++;
+        expect(shown()).toBe('?');
+        expect(buttonByText(/^Type what it’s worth$/)?.disabled).toBe(true);
+        if (asked === 1) {
+          click(key('1'));
+          click(key('2'));
+          expect(shown()).toBe('12');
+          click(key('3')); // a third digit starts a new number
+          expect(shown()).toBe('3');
+          click(key('Delete'));
+          expect(shown()).toBe('?');
+        }
+        // Say 0: short of anything that scores, but with no muggins in Bubby mode you still peg it all.
+        click(key('0'));
+        click(buttonByText(/^OK$/));
+        const verdict = el.querySelector('.notice')?.textContent ?? '';
+        expect(verdict).toMatch(/You counted it right!|You still peg all \d+\./);
+        expect(verdict).not.toContain('Muggins');
+        expect(el.querySelector('.count-list') ?? el.textContent?.includes('Nothing scores')).toBeTruthy();
       } else if (buttonByText(/^(Peg \d+|Next)$/)) {
         shows++;
-        expect(el.querySelector('.total-big')).not.toBeNull();
         click(buttonByText(/^(Peg \d+|Next)$/));
       }
     }
+    expect(asked).toBeGreaterThanOrEqual(1);
     expect(shows).toBe(3);
     expect(el.textContent).toMatch(/You scored \d+\. The computer scored \d+\./);
     expect(el.querySelector('.data-table')).toBeNull();
+  });
+
+  it('plays a whole deal on one screen in Bubby mode', () => {
+    updateSettings({ bubby: true, bubbyStyle: 'oneScreen', hints: true });
+    const el = mount(<PlayPage />);
+    expect(el.textContent).not.toContain('Computer speed');
+    click(buttonByText(/^Play against/));
+    expect(document.documentElement.classList.contains('one-screen-game')).toBe(true);
+    expect(el.querySelector('.os-game')).not.toBeNull();
+    const phase = () => el.querySelector('.os-game')?.getAttribute('data-phase');
+    let asked = 0;
+    let shows = 0;
+    let undone = false;
+    for (let step = 0; step < 400 && !buttonByText(/^Next deal$/); step++) {
+      tick(2500);
+      expect(buttonByText(/^Hint$/)).toBeUndefined();
+      if (phase() === 'discard' && buttonByText(/^Pick 2 cards$/)) {
+        const cards = el.querySelectorAll('.os-cards.six button.pcard');
+        expect(cards).toHaveLength(6);
+        click(cards[0]);
+        expect(buttonByText(/^Pick 1 more card$/)?.disabled).toBe(true);
+        click(cards[1]);
+        click(buttonByText(/^Throw them$/));
+      } else if (el.querySelector('.os-prompt.mine')) {
+        if (!undone && buttonByText(/^Undo$/)) {
+          const before = el.querySelectorAll('.os-cards.four button.pcard').length;
+          click(buttonByText(/^Undo$/));
+          expect(el.querySelectorAll('.os-cards.four button.pcard').length).toBeGreaterThan(before);
+          undone = true;
+        }
+        click(el.querySelector('.os-cards.four button.pcard:not([disabled])'));
+      } else if (el.querySelector('.numpad')) {
+        asked++;
+        click([...el.querySelectorAll('.numkey')].find((b) => b.textContent === '5'));
+        click(buttonByText(/^OK$/));
+        expect(el.querySelector('.os-verdict')?.textContent).toMatch(/^(Right! It’s worth 5 points\.|It’s worth \d+ points?)/);
+      } else if (buttonByText(/^(Peg \d+|Next)$/)) {
+        shows++;
+        click(buttonByText(/^(Peg \d+|Next)$/));
+      }
+    }
+    expect(asked).toBeGreaterThanOrEqual(1);
+    expect(shows).toBe(3);
+    expect(el.textContent).toMatch(/You scored \d+\.\s*The computer scored \d+\./);
+    // Quit goes back to the start, with the tabs back.
+    click(buttonByText(/^Quit$/));
+    expect(document.documentElement.classList.contains('one-screen-game')).toBe(false);
+    expect(buttonByText(/^Play against/)).toBeDefined();
   });
 });
 
@@ -359,5 +430,14 @@ describe('how a hand counts', () => {
       ['2', '4', '6', '8', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '29'],
     );
     expect(rows[14].textContent).toMatch(/His nobs \+1.*J♠.*the Jack of the starter’s suit/);
+  });
+
+  it('says it in one sentence too, the way it’s said out loud', () => {
+    const say = (hand: string[], starter: string) => countAloud(scoreShow(hand.map(parseCard), parseCard(starter)));
+    expect(say(['5H', '5C', '5D', 'JS'], '5S')).toBe(
+      'Fifteen 2, fifteen 4, fifteen 6, fifteen 8, fifteen 10, fifteen 12, fifteen 14, fifteen 16, six pairs is 28 and his nobs is 29.',
+    );
+    expect(say(['3H', '4C', '4D', '5S'], '6C')).toBe('Fifteen 2, fifteen 4, a pair is 6 and two runs of 4 is 14.');
+    expect(say(['2H', '4C', '6D', '8S'], 'TC')).toBe('Nothing scores.');
   });
 });

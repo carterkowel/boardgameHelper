@@ -16,7 +16,7 @@ export const SPEED_OPTIONS: readonly { readonly value: GameSpeed; readonly label
 
 /** How long the computer waits before each move, in milliseconds, so you can follow what it does. */
 const PAUSES: Readonly<Record<GameSpeed, { readonly throw: number; readonly play: number; readonly rummikubTurn: number }>> = {
-  slow: { throw: 1100, play: 2300, rummikubTurn: 2200 },
+  slow: { throw: 900, play: 1900, rummikubTurn: 1800 },
   normal: { throw: 700, play: 1400, rummikubTurn: 1300 },
   fast: { throw: 400, play: 700, rummikubTurn: 600 },
 };
@@ -25,6 +25,17 @@ const PAUSES: Readonly<Record<GameSpeed, { readonly throw: number; readonly play
 export function computerPause(speed: GameSpeed, move: 'throw' | 'play' | 'rummikubTurn'): number {
   return (PAUSES[speed] ?? PAUSES.normal)[move];
 }
+
+/**
+ * The two kinds of Bubby mode, to try both: everything bigger on the usual pages, or the whole game on one screen
+ * (no scrolling, no tabs, only what you need).
+ */
+export type BubbyStyle = 'big' | 'oneScreen';
+
+export const BUBBY_STYLES: readonly { readonly value: BubbyStyle; readonly label: string }[] = [
+  { value: 'big', label: 'Bigger' },
+  { value: 'oneScreen', label: 'One screen' },
+];
 
 export interface Settings {
   /** Opponents may claim points you forget to count. */
@@ -53,9 +64,10 @@ export interface Settings {
   readonly gameSpeed: GameSpeed;
   /**
    * Bubby mode, to make the games easy to play: bigger cards, tiles and text, only what you need on screen,
-   * hands counted for you and no hints. Turning it on also slows the computer down.
+   * and no hints. You still count your own hands, on a big number pad. Turning it on also slows the computer down.
    */
   readonly bubby: boolean;
+  readonly bubbyStyle: BubbyStyle;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -75,12 +87,18 @@ export const DEFAULT_SETTINGS: Settings = {
   rummikubFreeJokers: true,
   gameSpeed: 'normal',
   bubby: false,
+  bubbyStyle: 'big',
 };
 
 /** Bubby mode on or off. It brings the slow computer with it, and normal speed back when it goes. */
 export function bubbyPatch(on: boolean, s: Settings): Partial<Settings> {
   if (on) return { bubby: true, gameSpeed: 'slow' };
   return s.gameSpeed === 'slow' ? { bubby: false, gameSpeed: 'normal' } : { bubby: false };
+}
+
+/** Bubby mode with the whole game on one screen. */
+export function isOneScreen(s: Settings): boolean {
+  return s.bubby && s.bubbyStyle === 'oneScreen';
 }
 
 const KEY = 'settings';

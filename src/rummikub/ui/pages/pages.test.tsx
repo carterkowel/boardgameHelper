@@ -199,6 +199,25 @@ describe('playing the computer', () => {
     expect(buttonByText(/^Hint$/)).toBeUndefined();
     expect(buttonByText(/^Clear$/)).toBeDefined();
   });
+
+  it('plays on one screen in Bubby mode', () => {
+    updateSettings({ rummikubPlayers: 2, bubby: true, bubbyStyle: 'oneScreen' });
+    mount(<PlayPage />);
+    expect(root.textContent).not.toContain('Keep score');
+    click(buttonByText(/Start a 2-player game/));
+    expect(document.documentElement.classList.contains('one-screen-game')).toBe(true);
+    for (let i = 0; i < 5 && buttonByText(/^Draw a tile$/)?.disabled; i++) tick(1000);
+    expect(root.querySelector('.rk-os-rack .rrack')).not.toBeNull();
+    expect(root.textContent).toMatch(/Your first play needs 30 points from your own tiles/);
+    // One tile is never an initial meld.
+    click(root.querySelector('.rk-os-rack button.rtile'));
+    click(buttonByText(/^Play 1$/));
+    expect(root.querySelector('.rk-os-status.warn')?.textContent).toMatch(/initial meld/);
+    click(buttonByText(/^Draw a tile$/));
+    expect(root.textContent).toMatch(/Computer 1’s turn/);
+    click(buttonByText(/^Quit$/));
+    expect(document.documentElement.classList.contains('one-screen-game')).toBe(false);
+  });
 });
 
 describe('Bubby mode', () => {
@@ -207,8 +226,12 @@ describe('Bubby mode', () => {
     expect(document.documentElement.classList.contains('bubby')).toBe(false);
     act(() => updateSettings({ bubby: true }));
     expect(document.documentElement.classList.contains('bubby')).toBe(true);
+    expect(document.documentElement.classList.contains('bubby-one')).toBe(false);
+    act(() => updateSettings({ bubbyStyle: 'oneScreen' }));
+    expect(document.documentElement.classList.contains('bubby-one')).toBe(true);
     act(() => updateSettings({ bubby: false }));
     expect(document.documentElement.classList.contains('bubby')).toBe(false);
+    expect(document.documentElement.classList.contains('bubby-one')).toBe(false);
   });
 });
 

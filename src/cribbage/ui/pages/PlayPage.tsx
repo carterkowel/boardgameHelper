@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type Settings, computerPause, useSettings } from '../../../app/settings.ts';
+import { type Settings, computerPause, isOneScreen, useSettings } from '../../../app/settings.ts';
 import { UndoIcon } from '../../../app/icons.tsx';
 import { BOT_LEVELS, type BotLevel } from '../../ai/bots.ts';
 import { FULL_MODEL, analyzeDiscards } from '../../ai/discard.ts';
@@ -7,8 +7,8 @@ import { endgameDiscards } from '../../ai/endgame.ts';
 import { type PegAnalysis, analyzePlays, isEndgame, legalCards } from '../../ai/pegSearch.ts';
 import { discardViewOf, pegViewOf } from '../../ai/views.ts';
 import { type Card, DECK, cardLabel } from '../../core/cards.ts';
-import { type GameState, type ShowEntry, gameResult, showCards, showOrder } from '../../core/game.ts';
-import { type PegEvent, describeReason } from '../../core/pegging.ts';
+import { type GameState, gameResult, showCards, showOrder } from '../../core/game.ts';
+import { describeReason } from '../../core/pegging.ts';
 import { createRng, randomSeed } from '../../core/rng.ts';
 import { scoreShow } from '../../core/scoring.ts';
 import {
@@ -20,7 +20,11 @@ import { Check, SpeedPicker, digitsOf, percent, signed } from '../components/con
 import { GameReviewPanel } from '../components/GameReview.tsx';
 import { LevelPicker, ThemePicker } from '../components/pickers.tsx';
 import { CardText, CardsText, PlayingCard } from '../components/PlayingCard.tsx';
+import { Confetti } from '../components/Confetti.tsx';
+import { NumberPad } from '../components/NumberPad.tsx';
 import { ShowBreakdown } from '../components/ShowBreakdown.tsx';
+import { entryTitle, pegsFor, tableNews } from '../components/tableText.ts';
+import { OneScreenTable } from './OneScreenTable.tsx';
 
 interface StoredSession extends Session {
   /** The result has been added to the win/loss records. */
@@ -45,7 +49,9 @@ function newSession(level: BotLevel, s: Settings): StoredSession {
   return {
     version: 1,
     config: {
-      seed, firstDealer, cut, level, muggins: s.muggins, countOwnHands: s.countOwnHands, hints: s.hints,
+      seed, firstDealer, cut, level,
+      // Bubby mode: you count your own hands (on a big number pad), with no muggins and no hints.
+      muggins: s.bubby ? false : s.muggins, countOwnHands: s.bubby || s.countOwnHands, hints: s.bubby ? false : s.hints,
       theme: s.boardTheme, startedAt: Date.now(),
     },
     actions: [],
@@ -63,8 +69,20 @@ function PlaySetup({ onStart }: { onStart: (s: StoredSession) => void }) {
       Play against {levelName}
     </button>
   );
+  if (isOneScreen(settings)) {
+    // Bubby mode on one screen: the button and the opponent, nothing else.
+    return (
+      <div class="stack">
+        {start}
+        <section class="panel stack tight">
+          <h2>Opponent</h2>
+          <LevelPicker value={settings.botLevel} onChange={(botLevel) => update({ botLevel })} />
+        </section>
+      </div>
+    );
+  }
   if (settings.bubby) {
-    // Bubby mode: just the opponent and the speed. Hands are counted for you and there are no hints.
+    // Bubby mode: just the opponent and the speed. You count your own hands and there are no hints.
     return (
       <div class="stack">
         {start}
@@ -164,10 +182,10 @@ function GameTable({ session, setSession }: { session: StoredSession; setSession
   const [said, setSaid] = useState<number | null>(null);
   const names = [settings.playerName.trim() || 'You', 'Computer'];
   const levelName = BOT_LEVELS.find((l) => l.level === config.level)?.name ?? '';
-  // Bubby mode keeps the table simple: hands are counted for you, and there are no hints.
+  // Bubby mode keeps the table simple: no hints, and you count your own hands on a big number pad.
   const simple = settings.bubby;
   const hints = config.hints && !simple;
-  const countOwn = config.countOwnHands && !simple;
+  const countOwn = config.countOwnHands || simple;
 
   const push = (action: PlayAction) => {
     setHintOpen(false);
@@ -208,6 +226,26 @@ function GameTable({ session, setSession }: { session: StoredSession; setSession
     setSession({ ...session, actions: session.actions.slice(0, backTo) });
   };
 
+  const onAgain = () => setSession(newSession(config.level, { ...settings, boardTheme: config.theme }));
+  const onSay = (n: number) => {
+    setSaid(n);
+    setClaim('');
+  };
+  const onCount = () => {
+    setSaid(null);
+    setClaim('');
+    push(said === null ? { t: 'count' } : { t: 'count', claimed: said });
+  };
+
+  if (isOneScreen(settings)) {
+    return (
+      <OneScreenTable state={state} names={names} myTurn={turn.who === 'human'} muggins={config.muggins}
+        selected={selected} setSelected={setSelected} claim={claim} setClaim={setClaim} said={said} onSay={onSay} onCount={onCount}
+        onThrow={() => { push(humanDiscard(selected)); setSelected([]); }} onPlay={(c) => push({ t: 'peg', id: c.id })}
+        onNext={() => push({ t: 'next' })} canTakeBack={backTo !== null} onTakeBack={takeBack} onQuit={quit} onAgain={onAgain} />
+    );
+  }
+
   return (
     <div class="stack">
       <Board theme={config.theme} scores={[state.scores[HUMAN], state.scores[COMPUTER]]}
@@ -215,7 +253,7 @@ function GameTable({ session, setSession }: { session: StoredSession; setSession
 
       {state.phase === 'gameOver' ? (
         <GameOver state={state} session={session} names={names} simple={simple}
-          onAgain={() => setSession(newSession(config.level, { ...settings, boardTheme: config.theme }))}
+          onAgain={onAgain}
           onSetup={() => setSession(null)} />
       ) : (
         <div class="table">
@@ -234,12 +272,7 @@ function GameTable({ session, setSession }: { session: StoredSession; setSession
           ) : null}
           {state.phase === 'show' ? (
             <ShowArea state={state} countOwn={countOwn} muggins={config.muggins} claim={claim} setClaim={setClaim} said={said}
-              onSay={(n) => { setSaid(n); setClaim(''); }}
-              onCount={() => {
-                setSaid(null);
-                setClaim('');
-                push(said === null ? { t: 'count' } : { t: 'count', claimed: said });
-              }} />
+              pad={simple} onSay={onSay} onCount={onCount} />
           ) : null}
           {state.phase === 'dealOver' ? (
             <DealSummary state={state} names={names} simple={simple} onNext={() => push({ t: 'next' })} />
@@ -359,41 +392,8 @@ function TableMiddle({ state }: { state: GameState }) {
   );
 }
 
-function pegEventText(e: PegEvent, names: readonly string[]): string | null {
-  switch (e.type) {
-    case 'play': {
-      const pts = e.reasons.map(describeReason).join(', ');
-      return `${names[e.player]}: ${cardLabel(e.card)} (${e.count})${pts ? ` · ${pts}` : ''}`;
-    }
-    case 'go':
-      return e.player === HUMAN ? 'You can’t play: Go' : `${names[e.player]} says Go`;
-    case 'goPoint':
-      return `${names[e.player]}: ${describeReason(e.reason)}`;
-    case 'reset':
-      return '— new count —';
-  }
-}
-
 function Feed({ state, names }: { state: GameState; names: readonly string[] }) {
-  let lines: string[] = [];
-  if (state.phase === 'discard') {
-    const whose = state.dealer === HUMAN ? 'your' : 'the computer’s';
-    lines = [`${state.dealer === HUMAN ? 'You deal' : 'The computer deals'}. Throw two cards into ${whose} crib.`];
-    if (state.discarded[COMPUTER]) lines.push('The computer has thrown its two cards.');
-  } else if (state.peg && (state.phase === 'pegging' || (state.phase === 'show' && state.showIndex === 0))) {
-    const intro: string[] = [];
-    if (state.starter) {
-      const heels = state.log.find((l) => l.dealNumber === state.dealNumber && l.source === 'heels');
-      intro.push(`Starter: ${cardLabel(state.starter)}${heels ? ` · ${names[heels.player]} pegs 2 for his heels` : ''}`);
-    }
-    const events = state.peg.events.map((e) => pegEventText(e, names)).filter((t): t is string => t !== null);
-    if (state.phase === 'show') {
-      const [mine, theirs] = [state.peg.points[HUMAN], state.peg.points[COMPUTER]];
-      lines = [...events.slice(-2), `Pegging over: you pegged ${mine}, the computer ${theirs}.`];
-    } else {
-      lines = [...intro, ...events].slice(-4);
-    }
-  }
+  const lines = tableNews(state, names);
   if (lines.length === 0) return null;
   return (
     <div class="feed" aria-live="polite">
@@ -545,16 +545,13 @@ interface ShowAreaProps {
   /** What you said it's worth, once you've said it: the answer is shown until you peg it. */
   readonly said: number | null;
   readonly onSay: (claimed: number) => void;
+  /** Say it on a big number pad instead of the phone's keyboard (Bubby mode). */
+  readonly pad?: boolean;
   /** Peg it and move on. */
   readonly onCount: () => void;
 }
 
-function entryTitle(entry: ShowEntry): string {
-  if (entry.kind === 'crib') return entry.player === HUMAN ? 'Your crib' : 'The computer’s crib';
-  return entry.player === HUMAN ? 'Your hand' : 'The computer’s hand';
-}
-
-function ShowArea({ state, countOwn, muggins, claim, setClaim, said, onSay, onCount }: ShowAreaProps) {
+function ShowArea({ state, countOwn, muggins, claim, setClaim, said, pad, onSay, onCount }: ShowAreaProps) {
   const entry = showOrder(state)[state.showIndex];
   const cards = [...showCards(state, entry)].sort((a, b) => a.rank - b.rank || a.id - b.id);
   const starter = state.starter;
@@ -574,7 +571,14 @@ function ShowArea({ state, countOwn, muggins, claim, setClaim, said, onSay, onCo
         <span class="starter-gap" aria-hidden="true" />
         <PlayingCard card={starter} label={`Starter: ${cardLabel(starter)}`} />
       </div>
-      {asking ? (
+      {asking && pad ? (
+        <>
+          <NumberPad value={claim} onChange={setClaim} label="What’s it worth?" />
+          <button type="button" class="btn primary big" disabled={claim === ''} onClick={() => onSay(Number(claim))}>
+            {claim === '' ? 'Type what it’s worth' : 'OK'}
+          </button>
+        </>
+      ) : asking ? (
         <form class="row nowrap" onSubmit={(e) => { e.preventDefault(); if (claim !== '') onSay(Number(claim)); }}>
           <label class="grow small" for="claim">What’s it worth?</label>
           <input id="claim" class="input num-input" type="text" inputMode="numeric" pattern="[0-9]*" value={claim} autoComplete="off"
@@ -594,11 +598,6 @@ function ShowArea({ state, countOwn, muggins, claim, setClaim, said, onSay, onCo
       )}
     </div>
   );
-}
-
-/** What you peg for a hand you counted yourself: never more than it's worth, and with muggins, no more than you said. */
-function pegsFor(said: number, actual: number, muggins: boolean): number {
-  return said >= actual || !muggins ? actual : said;
 }
 
 function CountVerdict({ said, actual, muggins, kind }: { said: number; actual: number; muggins: boolean; kind: 'hand' | 'crib' }) {
@@ -706,33 +705,6 @@ function GameOver({ state, session, names, simple, onAgain, onSetup }: {
         </div>
       </section>
       <GameReviewPanel session={session} />
-    </div>
-  );
-}
-
-function Confetti() {
-  const pieces = useMemo(() => {
-    const rng = createRng(Date.now() >>> 0);
-    const colors = ['#f3c242', '#e0412f', '#3a7be0', '#2f8a62', '#ff5ecf', '#ffffff'];
-    return Array.from({ length: 70 }, (_, i) => ({
-      left: rng() * 100, delay: rng() * 0.8, duration: 2.2 + rng() * 1.8, color: colors[i % colors.length],
-      dx: (rng() - 0.5) * 160, rot: 360 + rng() * 720,
-    }));
-  }, []);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const t = window.setTimeout(() => setVisible(false), 5000);
-    return () => window.clearTimeout(t);
-  }, []);
-  if (!visible) return null;
-  return (
-    <div class="confetti" aria-hidden="true">
-      {pieces.map((p, i) => (
-        <i key={i} style={{
-          left: `${p.left}%`, background: p.color, animationDelay: `${p.delay}s`, animationDuration: `${p.duration}s`,
-          '--dx': `${p.dx}px`, '--rot': `${p.rot}deg`,
-        }} />
-      ))}
     </div>
   );
 }

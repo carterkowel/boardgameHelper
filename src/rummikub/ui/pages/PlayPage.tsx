@@ -1,6 +1,6 @@
 // Play Rummikub against one to three computer players.
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { type Settings, computerPause, rummikubRules, useSettings } from '../../../app/settings.ts';
+import { type Settings, computerPause, isOneScreen, rummikubRules, useSettings } from '../../../app/settings.ts';
 import { createRng, randomInt, randomSeed } from '../../../cribbage/core/rng.ts';
 import { Check, Segmented, SpeedPicker, percent, signed } from '../../../cribbage/ui/components/controls.tsx';
 import type { GameState, TurnRecord } from '../../core/game.ts';
@@ -15,6 +15,7 @@ import { RummikubLevelPicker } from '../components/LevelPicker.tsx';
 import { PlanView } from '../components/PlanView.tsx';
 import { RackView, SORT_OPTIONS, SetView, TableSets, type TileSort } from '../components/Tiles.tsx';
 import { SlowPlayView } from '../components/StrategyNote.tsx';
+import { RummikubOneScreen } from './OneScreenTable.tsx';
 
 export function PlayPage() {
   const [session, setSessionState] = useState<Session | null>(() => loadSession());
@@ -57,12 +58,32 @@ function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
   const [settings, update] = useSettings();
   const [running, setRunning] = useState<RunningScore | null>(loadRunning);
   const players = settings.rummikubPlayers;
+  const start = (
+    <button type="button" class="btn primary big" onClick={() => onStart(newSession(settings))}>
+      Start a {players}-player game
+    </button>
+  );
+  const playerPicker = (
+    <Segmented label="Players" value={String(players)} options={PLAYER_OPTIONS}
+      onChange={(v) => update({ rummikubPlayers: Number(v) })} />
+  );
+  if (isOneScreen(settings)) {
+    return (
+      <div class="stack">
+        {start}
+        <section class="panel stack tight">
+          <h2>Players</h2>
+          {playerPicker}
+          <p class="small muted" style={{ margin: 0 }}>Computer players: {levelInfo(settings.rummikubLevel).name} (you can change it in Settings).</p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div class="stack">
       <section class="panel stack tight">
         <h2>Players</h2>
-        <Segmented label="Players" value={String(players)} options={PLAYER_OPTIONS}
-          onChange={(v) => update({ rummikubPlayers: Number(v) })} />
+        {playerPicker}
         <p class="tiny muted">You and {players - 1} computer player{players === 2 ? '' : 's'}.</p>
       </section>
       <section class="panel stack tight">
@@ -82,9 +103,7 @@ function PlaySetup({ onStart }: { onStart: (s: Session) => void }) {
       <p class="tiny muted" style={{ margin: 0 }}>
         Rules: {rulesSummary(settings)}. <a href="#/rummikub/rules">Change them</a>
       </p>
-      <button type="button" class="btn primary big" onClick={() => onStart(newSession(settings))}>
-        Start a {players}-player game
-      </button>
+      {start}
       {settings.rummikubScoring && running ? (
         <section class="panel stack tight">
           <h2>Running score</h2>
@@ -227,6 +246,20 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
   };
   const selectedPoints = useMemo(() => (melded || selected.length < 3 ? null : bestMeldPoints(countsOf(selected))), [selected, melded]);
   const newTiles = useMemo(() => new Set(state.table.flat().filter((t) => !seenTable.has(t))), [state, seenTable]);
+  const onAgain = () => setSession(newSession({
+    ...settings, rummikubPlayers: config.players, rummikubLevel: config.level, rummikubScoring: config.scoring, rummikubHints: config.hints,
+    ...(config.rules ? { rummikubMeldPoints: config.rules.meldPoints, rummikubPlayAfterMeld: config.rules.playAfterMeld, rummikubFreeJokers: config.rules.freeJokers } : {}),
+  }));
+
+  if (isOneScreen(settings)) {
+    // Whose turn is shown at the top, so the news leaves out "… is thinking".
+    const news = feedLines(state, names, drawn).filter((t) => !t.endsWith('thinking…')).slice(-2);
+    return (
+      <RummikubOneScreen state={state} names={names} myTurn={myTurn} sort={sort} selected={selected} onTap={toggle} problem={problem}
+        selectedPoints={selectedPoints} newTiles={newTiles} drawn={drawn} news={news}
+        onDraw={draw} onPlay={play} onQuit={quit} onAgain={onAgain} />
+    );
+  }
 
   return (
     <div class="stack">
@@ -249,10 +282,7 @@ function GameTable({ session, setSession }: { session: Session; setSession: (s: 
               setRunningVersion(runningVersion + 1);
             }
           }}
-          onAgain={() => setSession(newSession({
-            ...settings, rummikubPlayers: config.players, rummikubLevel: config.level, rummikubScoring: config.scoring, rummikubHints: config.hints,
-            ...(config.rules ? { rummikubMeldPoints: config.rules.meldPoints, rummikubPlayAfterMeld: config.rules.playAfterMeld, rummikubFreeJokers: config.rules.freeJokers } : {}),
-          }))}
+          onAgain={onAgain}
           onSetup={() => setSession(null)} />
       ) : (
         // Your rack stays at the bottom of the screen while you look over the table.
@@ -334,7 +364,7 @@ function turnText(record: TurnRecord, names: readonly string[], drawn: Tile | nu
 }
 
 /** What happened since your last turn. */
-function Feed({ state, names, drawn }: { state: GameState; names: readonly string[]; drawn: Tile | null }) {
+function feedLines(state: GameState, names: readonly string[], drawn: Tile | null): string[] {
   let start = 0;
   for (let i = state.log.length - 1; i >= 0; i--) {
     if (state.log[i].player === HUMAN) {
@@ -346,6 +376,11 @@ function Feed({ state, names, drawn }: { state: GameState; names: readonly strin
   if (state.log.length === 0 && state.turn !== HUMAN) lines.push(`${names[state.turn]} goes first.`);
   if (state.log.length === 0 && state.turn === HUMAN) lines.push('You go first.');
   if (!state.result && state.turn !== HUMAN) lines.push(`${names[state.turn]} is thinking…`);
+  return lines;
+}
+
+function Feed({ state, names, drawn }: { state: GameState; names: readonly string[]; drawn: Tile | null }) {
+  const lines = feedLines(state, names, drawn);
   return (
     <div class="feed" aria-live="polite">
       {lines.slice(-5).map((t, i) => <div key={`${state.log.length}-${i}`} class="feed-line">{t}</div>)}

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { DEFAULT_SETTINGS, bubbyPatch, useSettings } from '../../../app/settings.ts';
+import { BUBBY_STYLES, DEFAULT_SETTINGS, bubbyPatch, useSettings } from '../../../app/settings.ts';
 import { removeKey } from '../../../app/storage.ts';
 import { STORAGE_KEYS } from '../../../rummikub/play/session.ts';
 import { TRAINER_KEY } from '../../../rummikub/trainer/drills.ts';
@@ -32,7 +32,20 @@ export function SettingsPage() {
       <section class="panel stack tight">
         <h2>Easy play</h2>
         <Check checked={settings.bubby} onChange={(on) => update(bubbyPatch(on, settings))} label="Bubby mode"
-          hint="Bigger cards, tiles and writing, and only what you need on the screen. The computer plays slowly, counts your hands for you, and there are no hints." />
+          hint="Easy games against the computer: big cards, tiles and writing, only what you need, no hints, and the computer plays slowly. You count your own hands on a big number pad." />
+        {settings.bubby ? (
+          <div class="stack tight">
+            <div class="row between nowrap">
+              <span>Bubby style</span>
+              <Segmented label="Bubby style" value={settings.bubbyStyle} options={BUBBY_STYLES} onChange={(bubbyStyle) => update({ bubbyStyle })} />
+            </div>
+            <p class="tiny muted" style={{ margin: 0 }}>
+              {settings.bubbyStyle === 'oneScreen'
+                ? 'One screen: the game fills the screen, with no scrolling and no tabs. Quit takes you back.'
+                : 'Bigger: the usual pages with everything made bigger. You scroll to see it all.'}
+            </p>
+          </div>
+        ) : null}
         <SpeedPicker />
         <p class="tiny muted">How long the computer pauses before each move, in both games.</p>
       </section>
